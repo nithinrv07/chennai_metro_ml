@@ -156,6 +156,7 @@ chennai_metro_ml/
 ├── ml_service.py              FastAPI service
 ├── predict_and_recommend.py   CLI: python predict_and_recommend.py Guindy Wednesday 09:30
 ├── requirements.txt
+├── tests/test_ml_service.py   API tests: validation, closed hours, feedback, time dependence
 └── web/
     ├── server.ts              Express server / API proxy
     ├── src/App.tsx            App shell, clock, trip plan
@@ -179,10 +180,11 @@ cd web
 npm install
 npm run dev                         # http://localhost:3000 (starts ml_service.py if it is not running)
 npm run build && npm start          # production build with compression
-npm test                            # planner and API tests
+npm test                            # planner and API tests (incl. every station pair)
 npm run lint                        # TypeScript check
 ```
 
+- Python API tests (from the repository root): `pip install httpx`, then `python -m unittest discover -s tests -v`. They use the saved model and write feedback to a temporary file.
 - To enable free-text answers in the train details, set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`) before `npm run dev`.
 - The FastAPI docs are at `http://localhost:8000/docs`.
 

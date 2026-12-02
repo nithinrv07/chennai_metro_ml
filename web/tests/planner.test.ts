@@ -63,6 +63,21 @@ test('only trains going the right way are offered, with consistent stops and far
   assert.equal(plan.trains[0].stopsCount, 9);
 });
 
+test('every station pair: trains start at the origin, end at the destination, and keep time order', () => {
+  for (const a of STATIONS) for (const b of STATIONS) {
+    if (a.id === b.id) continue;
+    const plan = planTrip(a.id, b.id, WED, 12 * 60);
+    assert.equal(plan.status, 'ok', `${a.short} -> ${b.short}`);
+    assert.ok(plan.trains.length > 0, `${a.short} -> ${b.short}: no trains`);
+    for (const t of plan.trains) {
+      assert.equal(t.stationIds[0], a.id);
+      assert.equal(t.stationIds[t.stationIds.length - 1], b.id);
+      assert.ok(t.arriveMinute > t.departMinute, `${a.short} -> ${b.short}`);
+      assert.equal(t.tokenFare, fareBetween(a.id, b.id).token);
+    }
+  }
+});
+
 test('options are not duplicated: one card per train', () => {
   const plan = planTrip(id('Vadapalani'), id('Airport'), WED, 10 * 60);
   const ids = plan.options.map(o => o.train.id);
