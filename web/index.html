@@ -18,13 +18,34 @@
   </head>
   <body>
     <div id="root">
-      <!-- Shown until the app starts (replaced by React) -->
-      <div class="min-h-screen bg-[#F4F7FA]">
-        <div class="h-14 px-3 bg-white border-b border-slate-200 flex items-center gap-2">
-          <span class="w-9 h-9 rounded-xl bg-[#0066B2]"></span>
-          <span class="font-extrabold text-base text-slate-900">Chennai Metro</span>
+      <!-- Loading screen: plain inline styles so it shows before any CSS or JS arrives; React replaces it on start -->
+      <style>
+        .boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+          background:radial-gradient(120% 80% at 50% 0%,#e6f1fa 0%,#f4f7fa 55%);font-family:'Plus Jakarta Sans',-apple-system,'Segoe UI',Roboto,sans-serif;color:#0f172a}
+        .boot-logo{width:72px;height:72px;border-radius:22px;background:linear-gradient(145deg,#0a7bd1,#00508c);display:grid;place-items:center;
+          box-shadow:0 12px 30px -10px rgba(0,102,178,.55)}
+        .boot-title{font-weight:800;font-size:20px;letter-spacing:-.02em;margin:0;text-align:center}
+        .boot-title span{display:block;text-align:center;font-weight:600;font-size:13px;color:#475569;letter-spacing:0;margin-top:4px}
+        .boot-track{position:relative;width:200px;height:12px}
+        .boot-track:before{content:"";position:absolute;left:0;right:0;top:5px;height:2px;border-radius:2px;background:linear-gradient(90deg,#0066B2 50%,#059669 50%)}
+        .boot-stop{position:absolute;top:2px;width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid #94a3b8}
+        .boot-train{position:absolute;top:0;left:0;width:12px;height:12px;border-radius:50%;background:#0f172a;box-shadow:0 0 0 4px rgba(15,23,42,.12);
+          animation:boot-run 1.6s cubic-bezier(.6,0,.4,1) infinite alternate}
+        @keyframes boot-run{to{left:188px}}
+        @media (prefers-reduced-motion:reduce){.boot-train{animation:none;left:94px}}
+      </style>
+      <div class="boot" role="status" aria-live="polite">
+        <div class="boot-logo" aria-hidden="true">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3.1V7a4 4 0 0 0 8 0V3.1"/><path d="m9 15-1-1"/><path d="m15 15 1-1"/>
+            <path d="M9 19c-2.8 0-5-2.2-5-5v-4a8 8 0 0 1 16 0v4c0 2.8-2.2 5-5 5Z"/><path d="m8 19-2 3"/><path d="m16 19 2 3"/>
+          </svg>
         </div>
-        <p class="px-4 py-8 text-sm text-slate-600" role="status">Finding your next train…</p>
+        <p class="boot-title">Chennai Metro<span>சென்னை மெட்ரோ · Finding your next train…</span></p>
+        <div class="boot-track" aria-hidden="true">
+          <i class="boot-stop" style="left:0"></i><i class="boot-stop" style="left:64px"></i><i class="boot-stop" style="left:128px"></i><i class="boot-stop" style="left:192px"></i>
+          <i class="boot-train"></i>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

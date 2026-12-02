@@ -32,6 +32,7 @@ The app is available in **English and Tamil**.
 | Stations, line order, interchanges (Central, Alandur) | CMRL network |
 | Fares | Official CMRL fare chart, parsed from `data/raw/Fare-chart-for-all-stns.pdf` |
 | First/last trains and headways (including the weekday-peak Washermanpet–Alandur short loop and the Central–Airport inter-corridor service) | Official CMRL timetable PDF in `data/raw/` |
+| Entry/exit gates and what each leads to, platform numbers and directions, lifts and escalators | Official CMRL station pages (chennaimetrorail.org/station-information), parsed by `build_station_layouts.py` |
 | Peak hours | Derived from the time of day (weekday 08:00–11:00 and 17:00–20:00); never sent by the client |
 | **Platform crowd level** (Low / Moderate / High) | **ML model trained on synthetic data** (see §4) |
 | Train load, coach loads, free seats, boarding chance | Documented heuristic on top of the ML forecast (see §5) |
@@ -47,6 +48,10 @@ The app has three tabs: **Plan**, **Map** and **Crowd trends**. It is designed p
   - the recommendation rule: the train that arrives first, unless one at least 15 points emptier arrives no more than 8 minutes later
   - the other trains as compact rows tagged *Fastest*, *Least crowded* or *Fewest changes*
   - **time to reach the platform** (on the platform, 2, 5, 10, 15 or 20 min; default 5): when leaving now, trains you can't reach in time are skipped, and the card says when to set off
+- **Station guide** (tap "Platform N" on the answer, "Which exit?" in the steps, or "Gates & platforms" on the Map):
+  - street level: every entry/exit gate, step-free access, and a search for the gate nearest a place ("hospital", "bus stop")
+  - concourse: tickets and fare gates, lifts and escalators
+  - platforms: numbered, by line and direction, with your train's platform highlighted
 - **Train details** (tap any train):
   - step-by-step directions
   - estimated load per coach (coach 1 is women only)
@@ -151,6 +156,7 @@ chennai_metro_ml/
 ├── data/processed/            Generated dataset, fare matrix, commuter reports
 ├── models/                    Trained model + metadata (metrics)
 ├── build_network_data.py      PDFs → network.json
+├── build_station_layouts.py   CMRL station pages → stationPlatforms.json, stationLayouts.json
 ├── generate_training_data.py  Synthetic training data
 ├── crowd_model.py             Features, training, evaluation, snapshot export
 ├── train_crowd_model.py       Train + save
@@ -173,6 +179,7 @@ chennai_metro_ml/
 # Python (3.10+)
 pip install -r requirements.txt
 python build_network_data.py        # only needed if the PDFs change
+python build_station_layouts.py     # gates/platforms from CMRL station pages (--refresh to re-download)
 python generate_training_data.py
 python train_crowd_model.py         # also refreshes web/src/data/crowdSnapshot.json
 

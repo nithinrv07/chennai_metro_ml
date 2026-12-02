@@ -13,6 +13,7 @@ import {
   stationShort, stationName, timeAt, isServiceOpen, STATION_BY_ID, stationPath,
 } from './network';
 import { forecast } from './crowdModel';
+import { platformsFor } from './stationPlatforms';
 
 export interface PlannedTrain extends BusTransit {
   departMinute: number;
@@ -25,7 +26,9 @@ export interface PlannedTrain extends BusTransit {
   transfers: number;
   transferAt?: string;
   transferWaitMinutes?: number;
-  secondLeg?: { runNumber: string; towards: string; depart: number; arrive: number; loadPct: number };
+  secondLeg?: { runNumber: string; towards: string; depart: number; arrive: number; loadPct: number; platforms: number[] };
+  /** Platform number(s) to board from (CMRL station pages); empty when unknown. */
+  boardPlatforms: number[];
   stopsCount: number;
   stationIds: string[];
   tokenFare: number;
@@ -160,7 +163,9 @@ function trainFromJourney(j: Journey, now: number, dayIndex: number, destId: str
     secondLeg: second ? {
       runNumber: second.run.runNumber, towards: stationShort(second.run.terminusId),
       depart: second.depart, arrive: second.arrive, loadPct: legLoads[1].est.loadPct,
+      platforms: platformsFor(second.fromId, second.stationIds[1], second.run.line).map(p => p.number),
     } : undefined,
+    boardPlatforms: platformsFor(first.fromId, first.stationIds[1], first.run.line).map(p => p.number),
     stopsCount: j.stopsCount,
     stationIds: j.stationIds,
     tokenFare: j.fare.token,

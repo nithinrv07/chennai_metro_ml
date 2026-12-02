@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, MapPin, Armchair, TrainFront, Repeat, CreditCard, Flag, Send, ChevronDown, Sliders } from 'lucide-react';
+import { X, DoorOpen, MapPin, Armchair, TrainFront, Repeat, CreditCard, Flag, Send, ChevronDown, Sliders } from 'lucide-react';
 import { Language } from '../types';
 import { TripPlan, PlannedTrain, coachAdvice, recommendTrain } from '../utils/journeyEngine';
 import { formatClock, stationShort, resolveStation } from '../utils/network';
 import { getCrowdAccessibleLabel } from '../utils/translations';
 import { crowdDotClass } from './HomeDashboard';
+import { platformText } from '../utils/stationPlatforms';
 import { useClock } from '../clock';
 
 interface TrainDetailSheetProps {
@@ -14,6 +15,7 @@ interface TrainDetailSheetProps {
   language?: Language;
   onClose: () => void;
   onStartTrip: (t: PlannedTrain) => void;
+  onOpenGuide?: (stationId: string, mode: 'board' | 'exit', platforms?: number[]) => void;
 }
 
 /** Same curve as estimateTrainLoad in network.ts. */
@@ -69,7 +71,7 @@ function answer(id: string, t: PlannedTrain, trains: PlannedTrain[], lang: Langu
 }
 
 /** Everything about one train: steps, where to stand, how the estimate is built, quick answers. */
-export const TrainDetailSheet: React.FC<TrainDetailSheetProps> = ({ plan, train, destination, language = 'en', onClose, onStartTrip }) => {
+export const TrainDetailSheet: React.FC<TrainDetailSheetProps> = ({ plan, train, destination, language = 'en', onClose, onStartTrip, onOpenGuide }) => {
   const isTa = language === 'ta';
   const tr = (en: string, ta: string) => (isTa ? ta : en);
   const clock = useClock();
@@ -124,18 +126,26 @@ export const TrainDetailSheet: React.FC<TrainDetailSheetProps> = ({ plan, train,
     }
   };
 
-  const steps: { icon: React.ReactNode; text: string }[] = [
-    { icon: <MapPin className="w-4 h-4" />, text: tr(`At ${stationShort(train.boardStationId)}, go to the platform for trains towards ${train.terminusName}`, `${stationShort(train.boardStationId)} இல் ${train.terminusName} நோக்கிய நடைமேடைக்குச் செல்லவும்`) },
+  const boardPf = platformText(train.boardPlatforms.map(n => ({ number: n, towards: '', line: 'blue' as const })), language);
+  const steps: { icon: React.ReactNode; text: string; action?: { label: string; run: () => void } }[] = [
+    { icon: <MapPin className="w-4 h-4" />,
+      text: boardPf
+        ? tr(`At ${stationShort(train.boardStationId)}, go to ${boardPf} (towards ${train.terminusName})`, `${stationShort(train.boardStationId)} இல் ${boardPf} க்குச் செல்லவும் (${train.terminusName} நோக்கி)`)
+        : tr(`At ${stationShort(train.boardStationId)}, go to the platform for trains towards ${train.terminusName}`, `${stationShort(train.boardStationId)} இல் ${train.terminusName} நோக்கிய நடைமேடைக்குச் செல்லவும்`),
+      action: onOpenGuide ? { label: tr('Gates & platforms', 'வாயில்கள் & நடைமேடைகள்'), run: () => onOpenGuide(train.boardStationId, 'board', train.boardPlatforms) } : undefined },
     { icon: <Armchair className="w-4 h-4" />, text: best.text },
     { icon: <TrainFront className="w-4 h-4" />, text: tr(`Board ${train.routeNumber} at ${formatClock(train.departMinute)}`, `${formatClock(train.departMinute)} க்கு ${train.routeNumber} இல் ஏறவும்`) },
   ];
   if (train.secondLeg && train.transferAt) {
     steps.push({ icon: <Repeat className="w-4 h-4" />, text: tr(
       `Change at ${stationShort(train.transferAt)}: ${train.secondLeg.runNumber} towards ${train.secondLeg.towards} at ${formatClock(train.secondLeg.depart)} (${train.transferWaitMinutes} min to walk and wait)`,
-      `${stationShort(train.transferAt)} இல் ${formatClock(train.secondLeg.depart)} க்கு ${train.secondLeg.towards} நோக்கிய ${train.secondLeg.runNumber} க்கு மாறவும் (நடக்கவும் காத்திருக்கவும் ${train.transferWaitMinutes} நிமிடம்)`) });
+      `${stationShort(train.transferAt)} இல் ${formatClock(train.secondLeg.depart)} க்கு ${train.secondLeg.towards} நோக்கிய ${train.secondLeg.runNumber} க்கு மாறவும் (நடக்கவும் காத்திருக்கவும் ${train.transferWaitMinutes} நிமிடம்)`)
+      + (train.secondLeg.platforms.length ? ` · ${platformText(train.secondLeg.platforms.map(n => ({ number: n, towards: '', line: 'blue' as const })), language)}` : ''),
+      action: onOpenGuide ? { label: tr('Platforms here', 'இங்குள்ள நடைமேடைகள்'), run: () => onOpenGuide(train.transferAt!, 'board', train.secondLeg!.platforms) } : undefined });
   }
   steps.push({ icon: <CreditCard className="w-4 h-4" />, text: tr(`Fare ₹${train.tokenFare} token, ₹${train.cardFare} with Singara Chennai card or QR`, `கட்டணம் ₹${train.tokenFare} (கார்டு/QR ₹${train.cardFare})`) });
-  steps.push({ icon: <Flag className="w-4 h-4" />, text: tr(`Arrive at ${dest?.short} at ${formatClock(train.arriveMinute)}`, `${formatClock(train.arriveMinute)} க்கு ${dest?.short} சேருவீர்கள்`) });
+  steps.push({ icon: <Flag className="w-4 h-4" />, text: tr(`Arrive at ${dest?.short} at ${formatClock(train.arriveMinute)}`, `${formatClock(train.arriveMinute)} க்கு ${dest?.short} சேருவீர்கள்`),
+    action: onOpenGuide && dest ? { label: tr('Which exit?', 'எந்த வெளியேறும் வழி?'), run: () => onOpenGuide(dest.id, 'exit') } : undefined });
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={onClose}>
@@ -166,7 +176,15 @@ export const TrainDetailSheet: React.FC<TrainDetailSheetProps> = ({ plan, train,
               {steps.map((s, i) => (
                 <li key={i} className="flex items-start gap-3 text-sm text-slate-800">
                   <span className="w-8 h-8 rounded-full bg-blue-50 text-[#0066B2] flex items-center justify-center shrink-0" aria-hidden>{s.icon}</span>
-                  <span className="pt-1.5">{s.text}</span>
+                  <span className="pt-1.5 flex-1">
+                    {s.text}
+                    {s.action && (
+                      <button type="button" onClick={s.action.run}
+                        className="mt-1.5 flex min-h-11 px-3 rounded-xl border border-slate-300 bg-white hover:bg-blue-50 text-sm font-bold text-[#0066B2] items-center gap-1.5 cursor-pointer">
+                        <DoorOpen className="w-4 h-4" aria-hidden />{s.action.label}
+                      </button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ol>

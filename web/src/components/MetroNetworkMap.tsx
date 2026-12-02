@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeftRight, Flag, MapPin, Search, TrainFront, Clock, CreditCard, Repeat, Layers } from 'lucide-react';
+import { ArrowLeftRight, Flag, MapPin, Search, TrainFront, Clock, CreditCard, Repeat, Layers, DoorOpen } from 'lucide-react';
 import { RouteStop } from '../types';
 import { ALL_METRO_STATIONS, stopById } from '../data/transitData';
 import { LINES, INTERCHANGES, resolveStation, stationShort, formatClock, fareBetween } from '../utils/network';
@@ -17,6 +17,7 @@ interface MetroNetworkMapProps {
   language?: Language;
   onSelectStation: (station: RouteStop) => void;
   onSelectDestination: (dest: string) => void;
+  onOpenGuide?: (stationId: string) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,7 +81,7 @@ function segmentLine(a: string, b: string): 'blue' | 'green' {
   return 'blue';
 }
 
-export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, destination, plan, language = 'en', onSelectStation, onSelectDestination }) => {
+export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, destination, plan, language = 'en', onSelectStation, onSelectDestination, onOpenGuide }) => {
   const clock = useClock();
   const [showCrowd, setShowCrowd] = useState(true);
   const [selectedId, setSelectedId] = useState<string>(currentStop.id);
@@ -124,7 +125,7 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
   return (
     <div className="grid gap-6 pb-24 lg:pb-10 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr] lg:items-start">
       {/* Route summary */}
-      <section className="lg:col-start-2 bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+      <section className="lg:col-start-2 card p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="text-xs font-extrabold text-slate-600 uppercase tracking-widest">Route</span>
@@ -168,7 +169,7 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
       </section>
 
       {/* Map: left column on wide screens */}
-      <section className="lg:col-start-1 lg:row-start-1 lg:row-span-3 bg-white border border-slate-200 rounded-3xl p-4 sm:p-6 shadow-xs">
+      <section className="lg:col-start-1 lg:row-start-1 lg:row-span-3 card p-4 sm:p-6">
         <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
           <div className="relative flex-1 min-w-[180px]">
             <Search className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -242,7 +243,7 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
       </section>
 
       {/* Selected station */}
-      <section id="map-selected-station" className="lg:col-start-2 scroll-mt-20 bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-3">
+      <section id="map-selected-station" className="lg:col-start-2 scroll-mt-20 card p-5 sm:p-6 space-y-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <h3 className="text-base font-extrabold text-slate-900">{selected.name}</h3>
@@ -252,7 +253,13 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
               Predicted {selForecast.level.toLowerCase()} on the platform at {clock.timeLabel} (~{selForecast.loadPct}%)
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
+            {onOpenGuide && (
+              <button type="button" onClick={() => onOpenGuide(selected.id)}
+                className="min-h-11 px-3 rounded-xl border border-slate-300 text-slate-900 text-sm font-bold flex items-center gap-1 hover:bg-slate-50 cursor-pointer">
+                <DoorOpen className="w-3.5 h-3.5" />{language === 'ta' ? 'வாயில்கள் & நடைமேடைகள்' : 'Gates & platforms'}
+              </button>
+            )}
             {selected.id !== currentStop.id && (
               <button type="button" onClick={() => onSelectStation(selected)}
                 className="min-h-11 px-3 rounded-xl bg-[#0066B2] text-white text-sm font-bold flex items-center gap-1 cursor-pointer">

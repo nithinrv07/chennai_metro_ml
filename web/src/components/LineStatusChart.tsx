@@ -36,7 +36,7 @@ export const LineStatusChart: React.FC<LineStatusChartProps> = ({ currentStop, l
   const sel = selected ? lines.flatMap(l => l.stations).find(s => s.id === selected) : null;
 
   return (
-    <section className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-6 shadow-xs" aria-labelledby="network-crowding">
+    <section className="card p-4 sm:p-6" aria-labelledby="network-crowding">
       <div className="flex items-start gap-3 mb-4">
         <Activity className="w-5 h-5 text-[#0066B2] shrink-0 mt-0.5" aria-hidden />
         <div>

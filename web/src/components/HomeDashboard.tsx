@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import {
-  ArrowUpDown, ChevronDown, ChevronRight, Clock, CreditCard, Flag, Info, Map as MapIcon, MapPin, Repeat, Armchair, TrainFront,
+  ArrowUpDown, DoorOpen, ChevronDown, ChevronRight, Clock, CreditCard, Info, Map as MapIcon, Repeat, Armchair, TrainFront,
 } from 'lucide-react';
 import { RouteStop, Language, CrowdLevel, JourneyOptionType } from '../types';
 import { TripPlan, PlannedTrain, coachAdvice, recommendTrain } from '../utils/journeyEngine';
@@ -24,6 +24,7 @@ interface HomeDashboardProps {
   onStartTrip: (train: PlannedTrain) => void;
   onOpenMap: () => void;
   onOpenModelInfo: () => void;
+  onOpenGuide?: (stationId: string, mode: 'board' | 'exit', platforms?: number[]) => void;
 }
 
 export function crowdDotClass(level: CrowdLevel): string {
@@ -38,7 +39,7 @@ const TAG: Record<JourneyOptionType, { en: string; ta: string; cls: string }> = 
 
 export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   plan, currentStop, destination, language = 'en', walkMinutes = 0, message, onOpenFrom, onOpenTo, onSwap, onOpenTime,
-  onOpenDetails, onStartTrip, onOpenMap, onOpenModelInfo,
+  onOpenDetails, onStartTrip, onOpenMap, onOpenModelInfo, onOpenGuide,
 }) => {
   const isTa = language === 'ta';
   const tr = (en: string, ta: string) => (isTa ? ta : en);
@@ -68,22 +69,25 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     <div className="pb-28 lg:pb-10 max-w-2xl lg:max-w-6xl mx-auto grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-6 lg:items-start">
       <div className="space-y-4 min-w-0">
       {/* Where and when */}
-      <section className="bg-white border border-slate-200 rounded-3xl p-3 shadow-xs" aria-label={tr('Your trip', 'உங்கள் பயணம்')}>
+      <section className="card p-3" aria-label={tr('Your trip', 'உங்கள் பயணம்')}>
         <div className="flex items-stretch gap-2">
-          <div className="flex-1 min-w-0 space-y-2">
-            <button type="button" onClick={onOpenFrom} aria-label={tr(`From ${currentStop.short}. Change`, `${currentStop.short} இலிருந்து. மாற்று`)}
+          <div className="relative flex-1 min-w-0 space-y-2">
+            <span className="absolute left-[19px] top-8 bottom-8 border-l-2 border-dashed border-slate-300 pointer-events-none" aria-hidden />
+            <button type="button" onClick={onOpenFrom}
               className="w-full min-h-12 px-3 rounded-2xl bg-slate-50 hover:bg-blue-50 border border-slate-200 flex items-center gap-2.5 text-left cursor-pointer">
-              <MapPin className="w-4 h-4 text-[#0066B2] shrink-0" />
+              <span className="relative w-4 h-4 shrink-0 rounded-full border-[3px] border-[#0066B2] bg-white" aria-hidden />
               <span className="text-xs font-semibold text-slate-600 w-9 shrink-0">{tr('From', 'இருந்து')}</span>
               <span className="text-base font-extrabold text-slate-900 truncate flex-1">{currentStop.short}</span>
-              <ChevronDown className="w-4 h-4 text-slate-600 shrink-0" />
+              <span className="sr-only">{tr(', change', ', மாற்று')}</span>
+              <ChevronDown className="w-4 h-4 text-slate-600 shrink-0" aria-hidden />
             </button>
-            <button type="button" onClick={onOpenTo} aria-label={tr(`To ${dest?.short ?? 'destination'}. Change`, `${dest?.short ?? ''} வரை. மாற்று`)}
+            <button type="button" onClick={onOpenTo}
               className="w-full min-h-12 px-3 rounded-2xl bg-slate-50 hover:bg-blue-50 border border-slate-200 flex items-center gap-2.5 text-left cursor-pointer">
-              <Flag className="w-4 h-4 text-slate-900 shrink-0" />
+              <span className="relative w-4 h-4 shrink-0 rounded-full bg-slate-900 ring-4 ring-slate-200" aria-hidden />
               <span className="text-xs font-semibold text-slate-600 w-9 shrink-0">{tr('To', 'வரை')}</span>
               <span className="text-base font-extrabold text-slate-900 truncate flex-1">{dest?.short ?? tr('Choose', 'தேர்வு')}</span>
-              <ChevronDown className="w-4 h-4 text-slate-600 shrink-0" />
+              <span className="sr-only">{tr(', change', ', மாற்று')}</span>
+              <ChevronDown className="w-4 h-4 text-slate-600 shrink-0" aria-hidden />
             </button>
           </div>
           <button type="button" onClick={onSwap} disabled={!dest} aria-label={tr('Swap start and destination', 'நிலையங்களை மாற்று')}
@@ -91,21 +95,21 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <ArrowUpDown className="w-5 h-5" />
           </button>
         </div>
-        <button type="button" onClick={onOpenTime} aria-label={tr(`Travel time: ${clock.isLive ? `now, ${walkMinutes} min to platform` : `${clock.dayName} ${clock.timeLabel}`}. Change`, 'பயண நேரத்தை மாற்று')}
+        <button type="button" onClick={onOpenTime}
           className="mt-2 w-full min-h-11 px-3 rounded-2xl hover:bg-slate-50 flex items-center gap-2 text-left cursor-pointer">
           <Clock className="w-4 h-4 text-slate-600 shrink-0" />
           <span className="text-sm font-semibold text-slate-900">
             {clock.isLive ? tr('Now', 'இப்போது') : clock.dayName} · {clock.timeLabel}
             {clock.isLive && <span className="font-normal text-slate-600"> · {tr(`${walkMinutes} min to platform`, `நடைமேடைக்கு ${walkMinutes} நிமி`)}</span>}
           </span>
-          {clock.isPeak && <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900">{tr('Peak hours', 'உச்ச நேரம்')}</span>}
+          {clock.isPeak && <span className="whitespace-nowrap text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900">{tr('Peak hours', 'உச்ச நேரம்')}</span>}
           <span className="ml-auto text-sm font-bold text-[#0066B2]">{tr('Change', 'மாற்று')}</span>
         </button>
       </section>
 
       {/* The answer */}
       {!rec ? (
-        <section className="bg-white border border-slate-200 rounded-3xl p-6 text-center space-y-3" role="status">
+        <section className="card p-6 text-center space-y-3" role="status">
           <TrainFront className="w-8 h-8 text-slate-600 mx-auto" />
           <h1 className="text-lg font-extrabold text-slate-900">
             {plan.status === 'closed' ? tr('The metro is closed at this time', 'இந்த நேரத்தில் மெட்ரோ இயங்காது') : tr('No train to suggest', 'பரிந்துரைக்க ரயில் இல்லை')}
@@ -125,26 +129,45 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
         </section>
       ) : (
-        <section className="bg-white border-2 border-[#0066B2] rounded-3xl p-4 sm:p-5 shadow-sm space-y-3 animate-fade-up" aria-labelledby="answer-title">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#0066B2] uppercase tracking-wide">{tr('Take this train', 'இந்த ரயிலில் செல்லவும்')}</p>
-              <h1 id="answer-title" className="text-xl font-extrabold text-slate-900 leading-tight">
-                {rec.train.routeNumber} <span className="text-base font-semibold text-slate-600">{tr(`towards ${rec.train.terminusName}`, `${rec.train.terminusName} நோக்கி`)}</span>
-              </h1>
+        <section className="card overflow-hidden animate-fade-up" aria-labelledby="answer-title">
+          <div className={`px-4 sm:px-5 pt-4 pb-4 text-white bg-gradient-to-br ${rec.train.lineColor === 'green' ? 'from-emerald-600 to-emerald-800' : 'from-[#0a7bd1] to-[#004f8b]'}`}>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-white/90">{tr('Take this train', 'இந்த ரயிலில் செல்லவும்')}</p>
+              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/15 ring-1 ring-white/30">
+                {rec.train.lineColor === 'green' ? tr('Green Line', 'பச்சை வழி') : tr('Blue Line', 'நீல வழி')}
+              </span>
             </div>
-            <span className={`shrink-0 w-3 h-3 mt-1.5 rounded-full ${rec.train.lineColor === 'green' ? 'bg-emerald-600' : 'bg-[#0066B2]'}`} aria-hidden />
+            <h1 id="answer-title" className="mt-1 text-lg font-extrabold leading-tight">
+              {rec.train.routeNumber} <span className="font-semibold text-white/85">{tr(`towards ${rec.train.terminusName}`, `${rec.train.terminusName} நோக்கி`)}</span>
+            </h1>
+            <div className="mt-3 flex items-end justify-between gap-3 flex-wrap">
+              <p className="text-3xl font-extrabold font-mono leading-none">{leaveText(rec.train)}</p>
+              <p className="text-sm font-semibold font-mono text-white/90">
+                {formatClock(rec.train.departMinute)} → {formatClock(rec.train.arriveMinute)}
+              </p>
+            </div>
+            {setOffText(rec.train) && (
+              <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold px-2.5 py-1 rounded-xl bg-white text-slate-900">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden />{setOffText(rec.train)}
+              </p>
+            )}
           </div>
 
-          <div>
-            <p className="text-2xl font-extrabold text-slate-900 font-mono">{leaveText(rec.train)}</p>
-            {setOffText(rec.train) && <p className="text-sm font-bold text-emerald-800">{setOffText(rec.train)}</p>}
-            <p className="text-sm text-slate-700 font-mono">
-              {formatClock(rec.train.departMinute)} → {formatClock(rec.train.arriveMinute)} · {rec.train.arriveMinute - rec.train.departMinute} {tr('min', 'நிமி')} · {rec.train.stopsCount} {tr('stops', 'நிறுத்தங்கள்')}
-            </p>
-          </div>
+          <div className="p-4 sm:p-5 space-y-3">
+          <p className="text-sm text-slate-700 font-mono">
+            {rec.train.arriveMinute - rec.train.departMinute} {tr('min journey', 'நிமி பயணம்')} · {rec.train.stopsCount} {tr('stops', 'நிறுத்தங்கள்')}
+          </p>
 
           <ul className="flex flex-wrap gap-1.5 text-sm">
+            {rec.train.boardPlatforms.length > 0 && (
+              <li>
+                <button type="button" onClick={() => onOpenGuide?.(rec.train.boardStationId, 'board', rec.train.boardPlatforms)}
+                  aria-label={tr(`Platform ${rec.train.boardPlatforms.join(' or ')}. Open station guide`, `நடைமேடை ${rec.train.boardPlatforms.join(' அல்லது ')}. நிலைய வழிகாட்டி`)}
+                  className="h-full px-2.5 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 font-extrabold flex items-center gap-1.5 cursor-pointer">
+                  <DoorOpen className="w-3.5 h-3.5" aria-hidden />{tr('Platform', 'நடைமேடை')} {rec.train.boardPlatforms.join(tr(' or ', ' / '))}
+                </button>
+              </li>
+            )}
             <li className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 font-semibold flex items-center gap-1.5">
               <span className={`w-2.5 h-2.5 rounded-full ${crowdDotClass(rec.train.crowdLevel)}`} aria-hidden />
               {getCrowdAccessibleLabel(rec.train.crowdLevel, language)}
@@ -173,6 +196,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               <TrainFront className="w-4 h-4" aria-hidden />{tr('Start trip', 'பயணம் தொடங்கு')}
             </button>
           </div>
+          </div>
         </section>
       )}
 
@@ -181,13 +205,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       <div className="space-y-4 min-w-0">
       {/* Other trains */}
       {others.length > 0 && (
-        <section className="bg-white border border-slate-200 rounded-3xl p-2 shadow-xs" aria-labelledby="other-trains">
+        <section className="card p-2" aria-labelledby="other-trains">
           <h2 id="other-trains" className="px-3 pt-2 pb-1 text-sm font-extrabold text-slate-900">{tr('Other trains', 'மற்ற ரயில்கள்')}</h2>
           <ul>
             {others.map(t => (
               <li key={t.id}>
                 <button type="button" onClick={() => onOpenDetails(t)}
                   className="w-full min-h-14 px-3 py-2 rounded-2xl hover:bg-slate-50 flex items-center gap-3 text-left cursor-pointer">
+                  <span className={`self-stretch w-1 rounded-full ${t.lineColor === 'green' ? 'bg-emerald-600' : 'bg-[#0066B2]'}`} aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-slate-900 font-mono">
                       {formatClock(t.departMinute)} → {formatClock(t.arriveMinute)}
@@ -212,7 +237,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       )}
 
       <button type="button" onClick={onOpenMap}
-        className="w-full min-h-14 px-4 rounded-3xl bg-white border border-slate-200 hover:bg-slate-50 flex items-center gap-3 text-left cursor-pointer">
+        className="card w-full min-h-14 px-4 hover:bg-slate-50 flex items-center gap-3 text-left cursor-pointer">
         <MapIcon className="w-5 h-5 text-[#0066B2] shrink-0" aria-hidden />
         <span className="flex-1 text-sm">
           <span className="block font-bold text-slate-900">{tr('Route map, departures and crowding', 'வழி வரைபடம், புறப்பாடுகள், நெரிசல்')}</span>

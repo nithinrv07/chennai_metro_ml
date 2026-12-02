@@ -5,6 +5,9 @@ import { STATIONS, fareBetween, resolveStation, isPeakTime, directTrains } from 
 import { forecast } from '../src/utils/crowdModel';
 import { fetchMLHealth, submitTripFeedback } from '../src/utils/mlApi';
 import { planTrip, recommendTrain } from '../src/utils/journeyEngine';
+import { platformsFor, stationPlatforms } from '../src/utils/stationPlatforms';
+import { getStationDetails, gatesFor } from '../src/utils/stationDetails';
+import { LINES } from '../src/utils/network';
 
 const WED = 2;
 const SUN = 6;
@@ -131,4 +134,27 @@ test('Tamil: recommendation reason and estimate details are translated', () => {
     assert.match(f.label, /[஀-௿]/, f.label);
     assert.match(f.detail, /[஀-௿]/, f.detail);
   }
+});
+
+test('station guide: every station has CMRL platforms and every direction maps to a platform', () => {
+  for (const st of STATIONS) {
+    assert.ok(stationPlatforms(st.id).length > 0, st.short);
+    assert.ok(getStationDetails(st.id)!.gates.length > 0, st.short);
+  }
+  for (const ids of Object.values(LINES)) ids.forEach((sid, i) => {
+    for (const next of [ids[i + 1], ids[i - 1]]) if (next) assert.ok(platformsFor(sid, next).length > 0, `${sid} -> ${next}`);
+  });
+  assert.deepEqual(platformsFor(id('Guindy'), id('Little Mount')).map(p => p.number), [2]);
+  assert.deepEqual(platformsFor(id('Guindy'), id('Alandur')).map(p => p.number), [1]);
+  // Green Line trains running on to the Airport leave Alandur from the Green platform
+  assert.deepEqual(platformsFor(id('Alandur'), id('Nanganallur Road'), 'green').map(p => p.number), [3]);
+  assert.deepEqual(platformsFor(id('Alandur'), id('Nanganallur Road'), 'blue').map(p => p.number), [1]);
+});
+
+test('planned trains carry the boarding platform; gate search finds exits', () => {
+  const plan = planTrip(id('Guindy'), id('Central'), WED, 9 * 60 + 28);
+  for (const t of plan.trains) assert.deepEqual(t.boardPlatforms, [2]);
+  assert.deepEqual(gatesFor(id('Guindy'), 'anna university').map(g => g.gate), ['A1']);
+  assert.ok(gatesFor(id('Central'), 'hospital').length > 0);
+  assert.equal(gatesFor(id('Central'), 'zzzz').length, 0);
 });

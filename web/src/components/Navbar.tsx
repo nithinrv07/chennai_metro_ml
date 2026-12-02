@@ -21,7 +21,7 @@ export const Navbar: React.FC<NavbarProps> = ({ profileName, language = 'en', on
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6">
       <div className="max-w-2xl lg:max-w-6xl mx-auto h-14 flex items-center gap-2">
         <div className="flex items-center gap-2 flex-1 min-w-0">
-          <span className="w-9 h-9 rounded-xl bg-[#0066B2] text-white flex items-center justify-center shrink-0" aria-hidden><TrainFront className="w-5 h-5" /></span>
+          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0a7bd1] to-[#00508c] text-white flex items-center justify-center shrink-0 shadow-[0_6px_14px_-6px_rgba(0,102,178,.6)]" aria-hidden><TrainFront className="w-5 h-5" /></span>
           <span className="font-extrabold text-base text-slate-900 truncate">{isTa ? 'சென்னை மெட்ரோ' : 'Chennai Metro'}</span>
         </div>
         <nav aria-label={isTa ? 'முக்கிய பக்கங்கள்' : 'Main'} className="hidden lg:flex items-center gap-1 mr-4">

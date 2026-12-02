@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { Navbar } from './components/Navbar';
+import type { GuideMode } from './components/StationGuide';
 import { BottomNav, NavTab } from './components/BottomNav';
 import { HomeDashboard } from './components/HomeDashboard';
 import { LiveTrackingModal } from './components/LiveTrackingModal';
@@ -25,10 +26,21 @@ import { ClockContext } from './clock';
 const MetroNetworkMap = lazy(() => import('./components/MetroNetworkMap').then(m => ({ default: m.MetroNetworkMap })));
 const MLDiagnosticsModal = lazy(() => import('./components/MLDiagnosticsModal').then(m => ({ default: m.MLDiagnosticsModal })));
 const TrainDetailSheet = lazy(() => import('./components/TrainDetailSheet').then(m => ({ default: m.TrainDetailSheet })));
+const StationGuide = lazy(() => import('./components/StationGuide'));
 const CrowdDNA = lazy(() => import('./components/CrowdDNA').then(m => ({ default: m.CrowdDNA })));
 
+/** Skeleton cards while a tab's code loads. */
 const ViewLoader: React.FC<{ label: string }> = ({ label }) => (
-  <div className="py-16 text-center text-sm font-semibold text-slate-600" role="status">{label}…</div>
+  <div className="grid gap-4 lg:grid-cols-2" role="status" aria-label={label}>
+    {[0, 1].map(i => (
+      <div key={i} className="bg-white border border-slate-200 rounded-3xl p-5 space-y-3">
+        <div className="skeleton h-4 w-1/3 rounded-lg" />
+        <div className="skeleton h-7 w-2/3 rounded-lg" />
+        <div className="skeleton h-40 w-full rounded-2xl" />
+      </div>
+    ))}
+    <span className="sr-only">{label}…</span>
+  </div>
 );
 
 const STORAGE_KEY = 'cmrl-ai:v2';
@@ -54,6 +66,8 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile>({ ...INITIAL_PROFILE, ...saved.profile });
   const [detailTrainId, setDetailTrainId] = useState<string | null>(null);
   const [pickerMode, setPickerMode] = useState<'from' | 'to' | null>(null);
+  const [guide, setGuide] = useState<{ stationId: string; mode: GuideMode; platforms?: number[] } | null>(null);
+  const openGuide = (stationId: string, mode: GuideMode, platforms?: number[]) => setGuide({ stationId, mode, platforms });
 
   // Crowd model: live API when reachable, otherwise the bundled snapshot of the same model
   const [modelSource, setModelSource] = useState<ModelSource>('bundled');
@@ -186,6 +200,7 @@ export default function App() {
               onStartTrip={t => setActiveTrackingBus(t)}
               onOpenMap={() => setActiveTab('map')}
               onOpenModelInfo={() => setShowMLModal(true)}
+              onOpenGuide={openGuide}
             />
           </div>
         )}
@@ -200,6 +215,7 @@ export default function App() {
                 language={language}
                 onSelectStation={st => setCurrentStop(st)}
                 onSelectDestination={setSelectedDestination}
+                onOpenGuide={id => openGuide(id, 'browse')}
               />
             </Suspense>
           </div>
@@ -231,7 +247,15 @@ export default function App() {
             language={language}
             onClose={() => setDetailTrainId(null)}
             onStartTrip={t => { setDetailTrainId(null); setActiveTrackingBus(t); }}
+            onOpenGuide={openGuide}
           />
+        </Suspense>
+      )}
+
+      {guide && (
+        <Suspense fallback={null}>
+          <StationGuide stationId={guide.stationId} mode={guide.mode} highlightPlatforms={guide.platforms}
+            language={language} onClose={() => setGuide(null)} />
         </Suspense>
       )}
 
