@@ -65,7 +65,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   };
 
   return (
-    <div className="space-y-4 pb-28 max-w-2xl mx-auto">
+    <div className="pb-28 lg:pb-10 max-w-2xl lg:max-w-6xl mx-auto grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-6 lg:items-start">
+      <div className="space-y-4 min-w-0">
       {/* Where and when */}
       <section className="bg-white border border-slate-200 rounded-3xl p-3 shadow-xs" aria-label={tr('Your trip', 'உங்கள் பயணம்')}>
         <div className="flex items-stretch gap-2">
@@ -175,6 +176,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </section>
       )}
 
+      </div>
+
+      <div className="space-y-4 min-w-0">
       {/* Other trains */}
       {others.length > 0 && (
         <section className="bg-white border border-slate-200 rounded-3xl p-2 shadow-xs" aria-labelledby="other-trains">
@@ -224,6 +228,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           <button type="button" onClick={onOpenModelInfo} className="underline font-semibold text-slate-800 cursor-pointer">{tr('About the model', 'மாதிரி பற்றி')}</button>
         </span>
       </p>
+      </div>
     </div>
   );
 };

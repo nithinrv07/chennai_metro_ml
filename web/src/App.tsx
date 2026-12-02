@@ -164,6 +164,8 @@ export default function App() {
         onToggleLanguage={() => setLanguage(l => (l === 'en' ? 'ta' : 'en'))}
         onOpenProfile={() => setShowProfileModal(true)}
         onOpenMLModal={() => setShowMLModal(true)}
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
       />
 
       <main className="flex-1 px-3 sm:px-6 py-4 w-full">
@@ -189,7 +191,7 @@ export default function App() {
         )}
 
         {activeTab === 'map' && (
-          <div key="map" className="animate-fade-up max-w-2xl mx-auto">
+          <div key="map" className="animate-fade-up max-w-2xl lg:max-w-6xl mx-auto">
             <Suspense fallback={<ViewLoader label="Loading the metro map" />}>
               <MetroNetworkMap
                 currentStop={currentStop}
@@ -204,7 +206,7 @@ export default function App() {
         )}
 
         {activeTab === 'trends' && (
-          <div key="trends" className="animate-fade-up max-w-2xl mx-auto">
+          <div key="trends" className="animate-fade-up max-w-2xl lg:max-w-6xl mx-auto">
             <Suspense fallback={<ViewLoader label="Loading crowd trends" />}>
               <CrowdDNA
                 currentStop={currentStop}

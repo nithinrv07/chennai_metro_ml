@@ -122,9 +122,9 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
   };
 
   return (
-    <div className="space-y-6 pb-24">
+    <div className="grid gap-6 pb-24 lg:pb-10 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr] lg:items-start">
       {/* Route summary */}
-      <section className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+      <section className="lg:col-start-2 bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="text-xs font-extrabold text-slate-600 uppercase tracking-widest">Route</span>
@@ -167,8 +167,8 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
         )}
       </section>
 
-      {/* Map */}
-      <section className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-6 shadow-xs">
+      {/* Map: left column on wide screens */}
+      <section className="lg:col-start-1 lg:row-start-1 lg:row-span-3 bg-white border border-slate-200 rounded-3xl p-4 sm:p-6 shadow-xs">
         <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
           <div className="relative flex-1 min-w-[180px]">
             <Search className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -242,7 +242,7 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
       </section>
 
       {/* Selected station */}
-      <section id="map-selected-station" className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-3">
+      <section id="map-selected-station" className="lg:col-start-2 scroll-mt-20 bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <h3 className="text-base font-extrabold text-slate-900">{selected.name}</h3>
@@ -285,11 +285,13 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
         )}
       </section>
 
+      <div className="lg:col-start-2 min-w-0">
       <LineStatusChart currentStop={currentStop} language={language}
         onSelectStation={st => {
           setSelectedId(st.id);
           document.getElementById('map-selected-station')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }} />
+      </div>
     </div>
   );
 };

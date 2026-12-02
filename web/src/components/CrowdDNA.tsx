@@ -55,8 +55,8 @@ export const CrowdDNA: React.FC<CrowdDNAProps> = ({ currentStop, activeDayName, 
   const pick = (minute: number) => onSelectTimeSlot?.(Math.floor(minute / 60), minute % 60, DAY_NAMES[dayIdx]);
 
   return (
-    <div className="space-y-6 pb-24">
-      <section className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 shadow-xs space-y-5">
+    <div className="grid gap-6 pb-24 lg:pb-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:grid-rows-[auto_1fr] lg:items-start">
+      <section className="lg:row-span-2 min-w-0 bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 shadow-xs space-y-5">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <span className="text-xs font-extrabold text-slate-600 uppercase tracking-widest flex items-center gap-1">
@@ -173,9 +173,9 @@ export const CrowdDNA: React.FC<CrowdDNAProps> = ({ currentStop, activeDayName, 
       </section>
 
       {/* Week heatmap */}
-      <section className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs">
+      <section className="min-w-0 bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs">
         <h3 className="text-base font-extrabold text-slate-900">{isTa ? 'வாராந்திர வரைபடம்' : 'Week at a glance'}</h3>
-        <p className="text-xs text-slate-600 mb-3">{isTa ? 'ஒவ்வொரு கட்டமும் 30 நிமிடம்.' : 'Each cell is 30 minutes, 05:00 to 23:00. Tap a cell to see it in the chart above.'}</p>
+        <p className="text-xs text-slate-600 mb-3">{isTa ? 'ஒவ்வொரு கட்டமும் 30 நிமிடம்.' : 'Each cell is 30 minutes, 05:00 to 23:00. Tap a cell to see it in the day chart.'}</p>
         <div className="space-y-1" aria-hidden>
           {week.map((dayC, d) => (
             <div key={d} className="flex items-center gap-2">
