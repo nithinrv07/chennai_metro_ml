@@ -1,289 +1,123 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { 
-  MapPin, Search, Navigation, Check, X, TrainFront, 
-  Sparkles, Clock, Users, ArrowRight, ShieldCheck, RefreshCw,
-  Compass, Layers
-} from 'lucide-react';
-import { RouteStop } from '../types';
-import { ALL_METRO_STATIONS } from '../data/transitData';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Search, X, Check, Landmark } from 'lucide-react';
+import { Language, RouteStop } from '../types';
+import { ALL_METRO_STATIONS, POPULAR_DESTINATIONS, stopById } from '../data/transitData';
+import { forecast } from '../utils/crowdModel';
+import { stationShort } from '../utils/network';
+import { useClock } from '../clock';
+import { crowdDotClass } from './HomeDashboard';
 
 interface StationSelectModalProps {
-  currentStation?: RouteStop;
-  currentStop?: RouteStop;
+  mode: 'from' | 'to';
+  /** The station currently chosen for this field. */
+  selectedId?: string;
+  language?: Language;
   onSelectStation: (station: RouteStop) => void;
   onClose: () => void;
 }
 
 type LineFilter = 'all' | 'blue' | 'green' | 'interchange';
 
-export const StationSelectModal: React.FC<StationSelectModalProps> = ({
-  currentStation,
-  currentStop,
-  onSelectStation,
-  onClose,
-}) => {
-  const activeStation = currentStation || currentStop;
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeFilter, setActiveFilter] = useState<LineFilter>('all');
-  const [isLocating, setIsLocating] = useState<boolean>(false);
-  const [locationSuccess, setLocationSuccess] = useState<string | null>(null);
+export const StationSelectModal: React.FC<StationSelectModalProps> = ({ mode, selectedId, language = 'en', onSelectStation, onClose }) => {
+  const clock = useClock();
+  const isTa = language === 'ta';
+  const tr = (en: string, ta: string) => (isTa ? ta : en);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<LineFilter>('all');
+  const q = query.trim().toLowerCase();
 
-  const filteredStations = ALL_METRO_STATIONS.filter((station) => {
-    // Search query match
-    const query = searchQuery.toLowerCase().trim();
-    const matchesSearch = 
-      !query ||
-      station.name.toLowerCase().includes(query) ||
-      (station.tamilName && station.tamilName.toLowerCase().includes(query)) ||
-      station.linesServing?.some(l => l.toLowerCase().includes(query));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
-    if (!matchesSearch) return false;
-
-    // Line filter match
-    if (activeFilter === 'blue') {
-      return station.linesServing?.some(l => l.toLowerCase().includes('blue')) || station.id.includes('guindy') || station.id.includes('airport') || station.id.includes('saidapet') || station.id.includes('teynampet') || station.id.includes('nandanam') || station.id.includes('thousand') || station.id.includes('wimco') || station.id.includes('high-court');
-    }
-    if (activeFilter === 'green') {
-      return station.linesServing?.some(l => l.toLowerCase().includes('green')) || station.id.includes('koyambedu') || station.id.includes('vadapalani') || station.id.includes('annanagar') || station.id.includes('st-thomas');
-    }
-    if (activeFilter === 'interchange') {
-      return station.interchange || station.linesServing?.some(l => l.toLowerCase().includes('interchange') || l.toLowerCase().includes('junction') || l.toLowerCase().includes('both'));
-    }
-
+  const stations = useMemo(() => ALL_METRO_STATIONS.filter(s => {
+    if (q && !`${s.name} ${s.short} ${s.tamilName ?? ''}`.toLowerCase().includes(q)) return false;
+    if (filter === 'interchange') return s.interchange;
+    if (filter === 'blue' || filter === 'green') return s.lines.includes(filter);
     return true;
-  });
+  }).map(s => ({ s, f: forecast(s.id, clock.dayIndex, clock.minute) })), [q, filter, clock.dayIndex, clock.minute, clock.modelVersion]);
 
-  const handleSimulateGPS = () => {
-    setIsLocating(true);
-    setLocationSuccess(null);
-    setTimeout(() => {
-      setIsLocating(false);
-      const closest = ALL_METRO_STATIONS[0]; // Guindy
-      onSelectStation(closest);
-      setLocationSuccess(`GPS Locked: ${closest.name} (40m away)`);
-      setTimeout(() => {
-        onClose();
-      }, 900);
-    }, 1200);
-  };
+  const places = mode === 'to' && filter === 'all'
+    ? POPULAR_DESTINATIONS.filter(d => !q || `${d.label} ${d.category}`.toLowerCase().includes(q))
+    : [];
+
+  const filters: [LineFilter, string][] = [['all', tr('All', 'அனைத்தும்')], ['blue', tr('Blue Line', 'நீலம்')], ['green', tr('Green Line', 'பச்சை')], ['interchange', tr('Interchanges', 'சந்திப்புகள்')]];
+  const title = mode === 'from' ? tr('Where are you starting?', 'எங்கிருந்து புறப்படுகிறீர்கள்?') : tr('Where are you going?', 'எங்கே செல்கிறீர்கள்?');
 
   return (
-    <div id="station-select-overlay" className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 10 }}
-        className="bg-white border border-slate-200/90 w-full max-w-xl rounded-3xl p-6 sm:p-7 shadow-2xl relative overflow-hidden flex flex-col max-h-[90vh]"
-      >
-        {/* Close Button */}
-        <button
-          id="close-station-modal-btn"
-          onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-900 transition-colors cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        {/* Modal Header */}
-        <div className="flex items-center gap-3 mb-4 shrink-0">
-          <div className="p-2.5 rounded-2xl bg-blue-50 text-[#0066B2]">
-            <MapPin className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-[10px] text-[#0066B2] font-bold uppercase tracking-widest block">
-              CMRL Network Navigator
-            </span>
-            <h2 className="text-xl font-black text-slate-900 tracking-tight font-heading">
-              Select Current Metro Station
-            </h2>
-          </div>
-        </div>
-
-        {/* GPS Quick Geo-locate Banner */}
-        <div className="mb-4 shrink-0">
-          <button
-            id="gps-locate-btn"
-            onClick={handleSimulateGPS}
-            disabled={isLocating}
-            className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 text-left transition-all hover:border-blue-300 flex items-center justify-between group cursor-pointer active:scale-98"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className={`p-2 rounded-xl ${isLocating ? 'bg-blue-600 text-white' : 'bg-white text-[#0066B2] shadow-xs'}`}>
-                {isLocating ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Navigation className="w-4 h-4" />
-                )}
-              </div>
-              <div>
-                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                  <span>{isLocating ? 'Scanning Chennai Metro Beacons...' : 'Use My Live GPS Location'}</span>
-                  <span className="text-[10px] bg-blue-100 text-blue-800 font-bold px-1.5 py-0.2 rounded-md">Auto-Detect</span>
-                </div>
-                <div className="text-[11px] text-slate-500 font-medium">
-                  {locationSuccess || 'Detects your nearest platform & entry gate'}
-                </div>
-              </div>
-            </div>
-
-            <span className="text-xs font-bold text-[#0066B2] group-hover:translate-x-0.5 transition-transform flex items-center gap-1">
-              Locate <ArrowRight className="w-3.5 h-3.5" />
-            </span>
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <div className="animate-fade-up bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl relative flex flex-col h-[88vh] sm:h-auto sm:max-h-[88vh]" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-2 mb-3">
+          <h2 className="text-lg font-extrabold text-slate-900 flex-1">{title}</h2>
+          <button type="button" onClick={onClose} aria-label={tr('Close', 'மூடு')} className="w-11 h-11 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer">
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Search Bar */}
-        <div className="relative mb-3 shrink-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-          <input
-            id="station-search-input"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search Chennai station (e.g., Guindy, Alandur, Airport, Central, கிண்டி)..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0066B2] focus:bg-white transition-all shadow-xs font-medium"
-          />
-          {searchQuery && (
-            <button 
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-slate-600 font-bold cursor-pointer"
-            >
-              Clear
-            </button>
-          )}
+        <div className="relative mb-2">
+          <Search className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden />
+          <input autoFocus value={query} onChange={e => setQuery(e.target.value)} aria-label={tr('Search stations and places', 'தேடு')}
+            placeholder={mode === 'to' ? tr('Station or place, e.g. Airport, Marina', 'நிலையம் அல்லது இடம்') : tr('Search in English or தமிழ்', 'தேடு')}
+            className="w-full min-h-12 bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 text-base focus:outline-none focus:border-blue-600" />
         </div>
-
-        {/* Line Filter Chips */}
-        <div className="flex gap-1.5 overflow-x-auto pb-2 shrink-0">
-          {[
-            { id: 'all', label: 'All Stations' },
-            { id: 'blue', label: 'Blue Line (Corridor 1)' },
-            { id: 'green', label: 'Green Line (Corridor 2)' },
-            { id: 'interchange', label: 'Interchanges' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveFilter(tab.id as LineFilter)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                activeFilter === tab.id
-                  ? 'bg-[#0066B2] text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {tab.label}
+        <div className="flex gap-1.5 mb-2 overflow-x-auto pb-1">
+          {filters.map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id}
+              className={`min-h-11 px-3.5 rounded-xl text-sm font-bold shrink-0 cursor-pointer ${filter === id ? 'bg-[#0066B2] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
+              {label}
             </button>
           ))}
         </div>
 
-        {/* Stations List */}
-        <div className="overflow-y-auto space-y-2.5 pr-1 flex-1 min-h-[220px]">
-          {filteredStations.length === 0 ? (
-            <div className="text-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-              <Compass className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-xs font-bold text-slate-600">No matching Chennai Metro stations</p>
-              <p className="text-[11px] text-slate-400">Try searching "Central", "Alandur", "Airport", or "Vadapalani"</p>
-            </div>
-          ) : (
-            filteredStations.map((station) => {
-              const isSelected = activeStation?.id === station.id;
-              const isInterchange = station.interchange;
-              const isBlue = station.linesServing?.some(l => l.includes('Blue'));
-              const isGreen = station.linesServing?.some(l => l.includes('Green'));
-
-              return (
-                <button
-                  key={station.id}
-                  id={`station-card-${station.id}`}
-                  onClick={() => {
-                    onSelectStation(station);
-                    onClose();
-                  }}
-                  className={`w-full p-3.5 rounded-2xl border text-left transition-all flex items-center justify-between group cursor-pointer ${
-                    isSelected
-                      ? 'bg-blue-50/90 border-[#0066B2] text-blue-950 shadow-xs ring-1 ring-[#0066B2]/30'
-                      : 'bg-white border-slate-200 hover:bg-slate-50/80 text-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2.5 rounded-2xl ${
-                      isSelected
-                        ? 'bg-[#0066B2] text-white'
-                        : isInterchange
-                        ? 'bg-purple-100 text-purple-700'
-                        : isGreen
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-blue-100 text-blue-700'
-                    }`}>
-                      <TrainFront className="w-4 h-4" />
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold text-slate-900">{station.name}</span>
-                        {station.tamilName && (
-                          <span className="text-[11px] text-slate-400 font-medium font-sans">
-                            ({station.tamilName})
-                          </span>
-                        )}
-                        {isSelected && (
-                          <span className="text-[9px] bg-[#0066B2] text-white font-bold px-1.5 py-0.2 rounded-md uppercase">
-                            Current
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Station Metadata Tags */}
-                      <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 font-medium flex-wrap">
-                        {isInterchange ? (
-                          <span className="text-purple-700 font-bold bg-purple-50 px-1.5 py-0.2 rounded border border-purple-100">
-                            Bi-Level Interchange
-                          </span>
-                        ) : isGreen ? (
-                          <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-100">
-                            Green Line
-                          </span>
-                        ) : (
-                          <span className="text-blue-700 font-bold bg-blue-50 px-1.5 py-0.2 rounded border border-blue-100">
-                            Blue Line
-                          </span>
-                        )}
-
-                        <span>•</span>
-                        <span>{station.queueLength} in queue</span>
-                        <span>•</span>
-                        <span className="text-emerald-700 font-semibold">{station.boardingRateHistorical}% clearance</span>
-                        {station.distanceMeters && (
-                          <>
-                            <span>•</span>
-                            <span className="text-slate-400">{station.walkMinutes} min walk</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 pl-2">
-                    {isSelected ? (
-                      <div className="w-7 h-7 rounded-full bg-[#0066B2] text-white flex items-center justify-center shadow-xs">
-                        <Check className="w-4 h-4 stroke-[3]" />
-                      </div>
-                    ) : (
-                      <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 transition-transform group-hover:translate-x-0.5" />
-                    )}
-                  </div>
-                </button>
-              );
-            })
+        <div className="overflow-y-auto flex-1 -mx-1 px-1">
+          {places.length > 0 && (
+            <>
+              <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wide px-2 pt-2 pb-1">{tr('Popular places', 'பிரபல இடங்கள்')}</h3>
+              <ul className="mb-2">
+                {places.map(d => (
+                  <li key={d.id}>
+                    <button type="button" onClick={() => { const st = stopById(d.stationId); if (st) onSelectStation(st); }}
+                      className="w-full min-h-14 px-2 py-2 flex items-center gap-3 text-left rounded-xl hover:bg-slate-50 cursor-pointer">
+                      <Landmark className="w-4 h-4 text-slate-600 shrink-0" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-bold text-slate-900 truncate">{d.label}</span>
+                        <span className="block text-xs text-slate-600 truncate">{d.category} · {stationShort(d.stationId)} {tr('station', 'நிலையம்')}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wide px-2 pt-2 pb-1">{tr('Stations', 'நிலையங்கள்')}</h3>
+            </>
           )}
+          <ul className="divide-y divide-slate-100">
+            {stations.map(({ s, f }) => {
+              const active = s.id === selectedId;
+              return (
+                <li key={s.id}>
+                  <button type="button" onClick={() => onSelectStation(s)} aria-current={active || undefined}
+                    className={`w-full min-h-14 px-2 py-2 flex items-center justify-between gap-3 text-left rounded-xl cursor-pointer ${active ? 'bg-blue-50' : 'hover:bg-slate-50'}`}>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold text-slate-900 truncate">{s.short}</span>
+                      <span className="block text-xs text-slate-600 truncate">
+                        {s.tamilName ? `${s.tamilName} · ` : ''}{s.lines.map(l => (l === 'blue' ? tr('Blue', 'நீலம்') : tr('Green', 'பச்சை'))).join(' + ')}{s.interchange ? tr(' · interchange', ' · சந்திப்பு') : ''}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0 text-xs text-slate-700">
+                      <span className={`w-2.5 h-2.5 rounded-full ${crowdDotClass(f.level)}`} aria-hidden />{f.level}
+                      {active && <Check className="w-4 h-4 text-[#0066B2]" aria-label={tr('selected', 'தேர்ந்தெடுக்கப்பட்டது')} />}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+            {stations.length === 0 && places.length === 0 && <li className="py-6 text-center text-sm text-slate-600">{tr(`No station or place matches “${query}”.`, 'பொருந்தவில்லை.')}</li>}
+          </ul>
+          <p className="text-xs text-slate-600 px-2 py-2">{tr(`Dot: predicted platform crowd at ${clock.timeLabel}.`, `புள்ளி: ${clock.timeLabel} க்கு கணிக்கப்பட்ட நெரிசல்.`)}</p>
         </div>
-
-        {/* Footer Note */}
-        <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between shrink-0 font-medium">
-          <span>Changing station dynamically updates live rake telemetries & doors.</span>
-          <span className="font-bold text-slate-600">CMRL Network Active</span>
-        </div>
-      </motion.div>
+      </div>
     </div>
   );
 };

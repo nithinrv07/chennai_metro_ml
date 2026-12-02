@@ -1,164 +1,116 @@
+"""
+Generate the synthetic training dataset for the crowd model.
+
+IMPORTANT: CMRL does not publish per-station, per-half-hour ridership, so this
+dataset is SYNTHETIC. It is generated from transparent assumptions about how
+Chennai commuters travel (documented below) and is meant to exercise the full
+ML pipeline end to end. Replace data/processed/training_crowd_data.csv with
+real AFC gate counts when available and every downstream step keeps working.
+
+Demand model per station and half-hour slot:
+    load% = 64 * station_size * time_profile(kind, day, t) * day_noise * slot_noise
+  * kind (from web/src/data/network.json):
+      residential - strong morning peak (people leaving home), softer evening
+      cbd         - evening peak dominates (offices emptying), small lunch bump
+      hub         - rail / bus / air terminals, busy across the whole day
+      leisure     - malls and beach, evening and weekend heavy
+  * weekdays use two Gaussian rush-hour peaks (~08:45 and ~18:30);
+    Saturdays dampen the morning rush; Sundays shift demand to the afternoon.
+  * Monday mornings run ~8% heavier and Friday evenings ~10% heavier.
+  * day_noise ~ N(1, 0.07) models citywide variation (weather, events);
+    slot_noise ~ N(1, 0.10) models local randomness.
+
+Crowd level: Low (< 40%), Moderate (40-70%), High (>= 70%).
+"""
+import json
 import os
-import pandas as pd
-import numpy as np
 from datetime import datetime, timedelta
 
-# Set random seed for reproducible dataset generation
-np.random.seed(42)
+import numpy as np
+import pandas as pd
 
-# Full, authoritative list of Chennai Metro Stations (40 unique canonical stations across Blue & Green lines)
-# No duplicate short aliases - all aliases are resolved via resolve_station()
-CANONICAL_BLUE_LINE = [
-    "Wimco Nagar Depot Station",
-    "Wimco Nagar",
-    "Tiruvottriyur",
-    "Tiruvottriyur Theradi",
-    "Kaladipet",
-    "Tollgate",
-    "New Washermanpet",
-    "Tondiarpet",
-    "Sir Theagaraya College",
-    "Washermenpet Metro Station",
-    "Mannadi Metro Station",
-    "High Court Metro Station",
-    "Puratchi Thalaivar Dr. M.G.R Central",
-    "Government Estate Metro Station",
-    "LIC Metro Station",
-    "Thousand Lights Metro Station",
-    "AG-DMS Metro Station",
-    "Teynampet Metro Station",
-    "Nandanam Metro Station",
-    "Saidapet Metro Station",
-    "Little Mount Metro Station",
-    "Guindy Metro Station",
-    "Alandur Interchange Station",
-    "Nanganallur Road Station",
-    "Meenambakkam Metro Station",
-    "Chennai International Airport (MAA)"
-]
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+NETWORK_JSON = os.path.join(BASE_DIR, "web", "src", "data", "network.json")
+OUTPUT_CSV = os.path.join(BASE_DIR, "data", "processed", "training_crowd_data.csv")
 
-CANONICAL_GREEN_LINE = [
-    "Puratchi Thalaivar Dr. M.G.R Central",
-    "Egmore Metro Station",
-    "Nehru Park",
-    "Kilpauk",
-    "Pachaiyappas",
-    "Shenoy Nagar",
-    "Anna Nagar East",
-    "Anna Nagar Tower Station",
-    "Thirumangalam",
-    "Koyambedu CMBT Station",
-    "Arumbakkam",
-    "Vadapalani Metro Station",
-    "Ashok Nagar Metro Station",
-    "Ekkattuthangal",
-    "Alandur Interchange Station",
-    "St. Thomas Mount Metro Station"
-]
+START_DATE = datetime(2026, 8, 3)  # a Monday
+N_DAYS = 56                        # 8 full weeks
+SLOTS = [5 + 0.5 * i for i in range(36)]  # 05:00 ... 22:30
+LOW_MAX, MODERATE_MAX = 40.0, 70.0
 
-ALL_CANONICAL_STATIONS = sorted(list(dict.fromkeys(CANONICAL_BLUE_LINE + CANONICAL_GREEN_LINE)))
-print(f"Total unique canonical stations: {len(ALL_CANONICAL_STATIONS)}")
 
-# Generate a 30-day chronological time-series dataset (Aug 1 to Aug 30, 2026)
-start_date = datetime(2026, 8, 1)
-records = []
+def g(t, mu, sigma):
+    return np.exp(-0.5 * ((t - mu) / sigma) ** 2)
 
-for day in range(30):
-    current_date = start_date + timedelta(days=day)
-    day_name = current_date.strftime("%A")
-    is_weekend = day_name in ["Saturday", "Sunday"]
-    
-    for hour in range(5, 23):  # Metro operational hours (05:00 to 23:00)
-        # Peak windows: Morning (08:00-11:00) & Evening (17:00-20:00) on weekdays
-        is_peak = ((8 <= hour <= 11) or (17 <= hour <= 20)) and not is_weekend
-        # Weekend afternoon surge (12:00-16:00)
-        is_weekend_surge = is_weekend and (12 <= hour <= 16)
-        
-        for station in ALL_CANONICAL_STATIONS:
-            is_interchange = 1 if ("Central" in station or "Alandur" in station) else 0
-            
-            # Line corridor categorization
-            if station in CANONICAL_BLUE_LINE and station in CANONICAL_GREEN_LINE:
-                corridor = "Interchange Hub"
-            elif station in CANONICAL_BLUE_LINE:
-                corridor = "Blue Line"
-            else:
-                corridor = "Green Line"
 
-            # Base density calculation with peak/weekend multipliers
-            base_count = 160 if is_peak else (110 if is_weekend_surge else 55)
-            if is_weekend and not is_weekend_surge:
-                base_count = int(base_count * 0.70)
-            
-            # Station-specific demand profiles
-            if is_interchange:
-                base_count = int(base_count * 1.75)
-            elif any(k in station for k in ["Guindy", "Koyambedu", "Airport", "Egmore"]):
-                base_count = int(base_count * 1.50)
-            elif any(k in station for k in ["Saidapet", "AG-DMS", "High Court", "Thousand Lights"]):
-                base_count = int(base_count * 1.30)
-            elif any(k in station for k in ["Wimco", "Kaladipet", "Tollgate"]):
-                base_count = int(base_count * 0.85)
+def time_profile(kind: str, day_index: int, t: float) -> float:
+    """Relative demand (roughly 0.1 - 1.2) for a station kind at decimal hour t."""
+    if kind == "residential":
+        morning, evening, base, midday = 1.0 * g(t, 8.75, 0.9), 0.55 * g(t, 18.5, 1.3), 0.16, 0.08 * g(t, 13, 2)
+    elif kind == "cbd":
+        morning, evening, base, midday = 0.55 * g(t, 9.25, 0.8), 1.0 * g(t, 18.25, 1.1), 0.16, 0.2 * g(t, 13.25, 0.8)
+    elif kind == "hub":
+        morning, evening, base, midday = 0.8 * g(t, 9.0, 1.1), 0.85 * g(t, 18.5, 1.4), 0.28, 0.15 * g(t, 13, 2)
+    else:  # leisure
+        morning, evening, base, midday = 0.55 * g(t, 9.25, 0.9), 0.8 * g(t, 19.0, 1.6), 0.2, 0.2 * g(t, 13.5, 1.5)
 
-            # Weekend leisure boosts for shopping / leisure / airport
-            if is_weekend and any(k in station for k in ["Airport", "Estate", "Vadapalani", "Anna Nagar"]):
-                base_count = int(base_count * 1.25)
-                
-            # Realistic Gaussian noise with natural variance
-            passenger_count = max(12, int(np.random.normal(base_count, base_count * 0.16)))
-            
-            # Grounded crowd density level classification
-            if passenger_count < 85:
-                crowd_level = "Green"
-            elif passenger_count < 185:
-                crowd_level = "Yellow"
-            else:
-                crowd_level = "Red"
+    if day_index == 0:      # Monday morning rush is heavier
+        morning *= 1.08
+    elif day_index == 4:    # Friday evening rush is heavier
+        evening *= 1.10
+    elif day_index == 5:    # Saturday
+        morning *= 0.65
+        evening *= 0.85
+        midday += 0.25 * g(t, 16.5, 2.5) * (2.4 if kind == "leisure" else 1.0)
+    elif day_index == 6:    # Sunday / holiday
+        morning *= 0.3
+        evening *= 0.7
+        midday += 0.3 * g(t, 16.5, 2.8) * (2.7 if kind == "leisure" else 1.0)
+    return base + morning + evening + midday
 
-            # Multi-level observations: Coach spatial load & seat availability
-            # In Indian Metros: Middle coaches (2 & 3) bear highest boarding load; Rear (Coach 4) is lowest
-            density_ratio = min(1.0, passenger_count / 260.0)
-            mid_load = min(100, max(15, int(density_ratio * 100 * (1.18 if is_peak else 1.08))))
-            front_load = min(100, max(12, int(density_ratio * 100 * (0.85 if is_peak else 0.80))))
-            rear_load = min(100, max(10, int(density_ratio * 100 * (0.68 if is_peak else 0.62))))
-            
-            # Available seated capacity out of 64 seats
-            available_seats = max(0, int((1.0 - (mid_load / 100.0)) * 64))
-            
-            # Platform queue length and historical boarding clearance rate
-            platform_queue = max(2, int(passenger_count * (0.16 if is_peak else 0.08)))
-            boarding_success = min(99, max(38, int(100 - (mid_load * 0.58))))
-                
-            records.append({
-                "Timestamp": f"{current_date.strftime('%Y-%m-%d')} {hour:02d}:00:00",
-                "Date": current_date.strftime('%Y-%m-%d'),
-                "Hour": hour,
-                "Day_of_Week": day_name,
-                "Is_Weekend": int(is_weekend),
-                "Is_Peak_Hour": int(is_peak),
-                "Station_Name": station,
-                "Is_Interchange": is_interchange,
-                "Line_Corridor": corridor,
-                "Passenger_Count": passenger_count,
-                "Coach_1_Occupancy": front_load,
-                "Coach_2_Occupancy": mid_load,
-                "Coach_3_Occupancy": mid_load,
-                "Coach_4_Occupancy": rear_load,
-                "Available_Seats": available_seats,
-                "Platform_Queue": platform_queue,
-                "Boarding_Success_Rate": boarding_success,
-                "Crowd_Level": crowd_level
-            })
 
-# Save generated dataset
-df_training = pd.DataFrame(records)
-# Ensure strictly sorted by Timestamp
-df_training.sort_values(by=["Timestamp", "Station_Name"], inplace=True)
-output_file = "data/processed/training_crowd_data.csv"
-os.makedirs(os.path.dirname(output_file), exist_ok=True)
-df_training.to_csv(output_file, index=False)
+def crowd_level(load: float) -> str:
+    if load < LOW_MAX:
+        return "Low"
+    if load < MODERATE_MAX:
+        return "Moderate"
+    return "High"
 
-print(f"Successfully generated {len(df_training)} canonical training samples!")
-print(f"Unique stations: {df_training['Station_Name'].nunique()} (No aliases)")
-print(f"Date range: {df_training['Date'].min()} to {df_training['Date'].max()}")
-print(f"Class distribution:\n{df_training['Crowd_Level'].value_counts(normalize=True).round(3)}")
+
+def main():
+    rng = np.random.default_rng(42)
+    with open(NETWORK_JSON, encoding="utf-8") as f:
+        stations = json.load(f)["stations"]
+
+    records = []
+    for d in range(N_DAYS):
+        date = START_DATE + timedelta(days=d)
+        day_index = date.weekday()
+        day_noise = rng.normal(1.0, 0.07)
+        for st in stations:
+            for t in SLOTS:
+                load = 64.0 * st["size"] * time_profile(st["kind"], day_index, t)
+                load *= day_noise * rng.normal(1.0, 0.10)
+                load = float(np.clip(load, 3, 120))
+                hour, minute = int(t), int(round((t % 1) * 60))
+                records.append({
+                    "Timestamp": f"{date:%Y-%m-%d} {hour:02d}:{minute:02d}:00",
+                    "Date": f"{date:%Y-%m-%d}",
+                    "Day_Of_Week": date.strftime("%A"),
+                    "Station_Id": st["id"],
+                    "Station_Name": st["name"],
+                    "Station_Kind": st["kind"],
+                    "Platform_Load_Pct": round(load, 1),
+                    "Crowd_Level": crowd_level(load),
+                })
+
+    df = pd.DataFrame(records).sort_values(["Timestamp", "Station_Id"])
+    os.makedirs(os.path.dirname(OUTPUT_CSV), exist_ok=True)
+    df.to_csv(OUTPUT_CSV, index=False)
+    print(f"Wrote {len(df)} synthetic rows to {OUTPUT_CSV}")
+    print(f"Dates {df['Date'].min()} to {df['Date'].max()}, {df['Station_Id'].nunique()} stations")
+    print("Class balance:\n" + df["Crowd_Level"].value_counts(normalize=True).round(3).to_string())
+
+
+if __name__ == "__main__":
+    main()

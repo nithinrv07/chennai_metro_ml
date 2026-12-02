@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+import { STATIONS, fareBetween, resolveStation, isPeakTime, directTrains } from '../src/utils/network';
+
+import { forecast } from '../src/utils/crowdModel';
+import { fetchMLHealth, submitTripFeedback } from '../src/utils/mlApi';
+import { planTrip, recommendTrain } from '../src/utils/journeyEngine';
+
+const WED = 2;
+const SUN = 6;
+const id = (q: string) => resolveStation(q)!.id;
+
+test('network has all 41 stations including CMBT', () => {
+  assert.equal(STATIONS.length, 41);
+  assert.ok(resolveStation('CMBT'));
+});
+
+test('fares come from the official chart and are symmetric', () => {
+  assert.equal(fareBetween(id('Guindy'), id('Central')).token, 30);
+  assert.equal(fareBetween(id('Guindy'), id('Central')).card, 24);
+  for (const a of STATIONS) for (const b of STATIONS) {
+    assert.equal(fareBetween(a.id, b.id).token, fareBetween(b.id, a.id).token);
+  }
+});
+
+test('peak is derived from the time, not a client flag', () => {
+  assert.equal(isPeakTime(WED, 9 * 60), true);
+  assert.equal(isPeakTime(WED, 14 * 60), false);
+  assert.equal(isPeakTime(SUN, 9 * 60), false);
+});
+
+test('crowd forecast changes with time of day', () => {
+  const rush = forecast(id('Guindy'), WED, 9 * 60 + 30);
+  const midday = forecast(id('Guindy'), WED, 14 * 60 + 30);
+  assert.ok(rush.loadPct > midday.loadPct + 20, `${rush.loadPct} vs ${midday.loadPct}`);
+});
+
+test('compact snapshot decodes to valid probabilities for every station', () => {
+  for (const s of STATIONS) {
+    const f = forecast(s.id, WED, 8 * 60 + 15);
+    const sum = f.probabilities.Low + f.probabilities.Moderate + f.probabilities.High;
+    assert.ok(Math.abs(sum - 1) < 1e-6, `${s.id}: ${sum}`);
+    assert.ok(f.confidence > 0, s.id);
+  }
+});
+
+test('planner validates input', () => {
+  assert.equal(planTrip(id('Guindy'), id('Guindy'), WED, 600).status, 'same_station');
+  assert.equal(planTrip(id('Guindy'), 'stop-nowhere', WED, 600).status, 'unknown_station');
+  assert.equal(planTrip(id('Guindy'), id('Central'), WED, 2 * 60).status, 'closed');
+});
+
+test('only trains going the right way are offered, with consistent stops and fare', () => {
+  const plan = planTrip(id('Guindy'), id('Central'), WED, 9 * 60 + 28);
+  assert.equal(plan.status, 'ok');
+  assert.ok(plan.trains.length > 0);
+  for (const t of plan.trains) {
+    assert.equal(t.stationIds[0], id('Guindy'));
+    assert.equal(t.stationIds[t.stationIds.length - 1], id('Central'));
+    assert.equal(t.tokenFare, 30);
+    assert.ok(t.departMinute >= 9 * 60 + 28 && t.arriveMinute > t.departMinute);
+  }
+  assert.equal(plan.trains[0].stopsCount, 9);
+});
+
+test('every station pair: trains start at the origin, end at the destination, and keep time order', () => {
+  for (const a of STATIONS) for (const b of STATIONS) {
+    if (a.id === b.id) continue;
+    const plan = planTrip(a.id, b.id, WED, 12 * 60);
+    assert.equal(plan.status, 'ok', `${a.short} -> ${b.short}`);
+    assert.ok(plan.trains.length > 0, `${a.short} -> ${b.short}: no trains`);
+    for (const t of plan.trains) {
+      assert.equal(t.stationIds[0], a.id);
+      assert.equal(t.stationIds[t.stationIds.length - 1], b.id);
+      assert.ok(t.arriveMinute > t.departMinute, `${a.short} -> ${b.short}`);
+      assert.equal(t.tokenFare, fareBetween(a.id, b.id).token);
+    }
+  }
+});
+
+test('options are not duplicated: one card per train', () => {
+  const plan = planTrip(id('Vadapalani'), id('Airport'), WED, 10 * 60);
+  const ids = plan.options.map(o => o.train.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('different train numbers and times at different times of day', () => {
+  const a = planTrip(id('Guindy'), id('Central'), WED, 9 * 60).trains[0];
+  const b = planTrip(id('Guindy'), id('Central'), WED, 15 * 60).trains[0];
+  assert.notEqual(a.routeNumber, b.routeNumber);
+});
+
+test('last train of the night is offered', () => {
+  const runs = directTrains(id('Airport'), id('Guindy'), WED, 22 * 60 + 55);
+  assert.ok(runs.length > 0);
+});
+
+test('recommendation explains itself', () => {
+  const plan = planTrip(id('Guindy'), id('Central'), WED, 9 * 60 + 28);
+  const rec = recommendTrain(plan.trains)!;
+  assert.ok(rec.train && rec.reason.length > 10);
+});
+
+const originalFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = originalFetch; });
+
+test('API helpers return null when the model service is down', async () => {
+  globalThis.fetch = async () => new Response('Unavailable', { status: 503 });
+  assert.equal(await fetchMLHealth(), null);
+  assert.equal(await submitTripFeedback({ station_name: 'Guindy', actualCrowd: 'High', boardingSucceeded: true, seatSecured: false }), null);
+});

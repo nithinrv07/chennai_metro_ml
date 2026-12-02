@@ -1,181 +1,100 @@
-import React, { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
-import { 
-  TrainFront, MapPin, Clock, Users, CheckCircle2, 
-  ArrowRight, ShieldCheck, Zap, AlertCircle, X, Compass,
-  Layers, CreditCard
-} from 'lucide-react';
-import { BusTransit, RouteStop, UserProfile } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { X, TrainFront, CheckCircle2, Repeat } from 'lucide-react';
+import { PlannedTrain } from '../utils/journeyEngine';
+import { formatClock, stationShort } from '../utils/network';
+import { chennaiNow } from '../utils/timeManager';
+import { useClock } from '../clock';
 
 interface LiveTrackingModalProps {
-  bus: BusTransit;
-  currentStop: RouteStop;
-  destination: string;
-  profile: UserProfile;
+  bus: PlannedTrain;
   onClose: () => void;
   onTripCompleted: () => void;
 }
 
-export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
-  bus,
-  currentStop,
-  destination,
-  profile,
-  onClose,
-  onTripCompleted,
-}) => {
-  const [secondsRemaining, setSecondsRemaining] = useState<number>(bus.arrivalMinutes * 60);
-  const [currentProgress, setCurrentProgress] = useState<number>(20);
-  const [isOnboard, setIsOnboard] = useState<boolean>(false);
-  const [liveCapacity, setLiveCapacity] = useState<number>(bus.capacityPercentage);
+/** Scheduled time at every stop, interpolated per leg from the timetable departure/arrival. */
+function stopTimes(t: PlannedTrain): { id: string; minute: number }[] {
+  const ids = t.stationIds;
+  if (!t.transferAt || !t.secondLeg) {
+    return ids.map((id, i) => ({ id, minute: t.departMinute + ((t.arriveMinute - t.departMinute) * i) / Math.max(1, ids.length - 1) }));
+  }
+  const k = ids.indexOf(t.transferAt);
+  const leg1End = t.secondLeg.depart - (t.transferWaitMinutes ?? 0);
+  return ids.map((id, i) => i <= k
+    ? { id, minute: t.departMinute + ((leg1End - t.departMinute) * i) / Math.max(1, k) }
+    : { id, minute: t.secondLeg!.depart + ((t.secondLeg!.arrive - t.secondLeg!.depart) * (i - k)) / Math.max(1, ids.length - 1 - k) });
+}
 
-  // Simulated live telemetry ticking
+/**
+ * Trip view based on the timetable. With the live clock it follows the scheduled
+ * position; the app has no GPS or train telemetry, and says so.
+ */
+export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({ bus, onClose, onTripCompleted }) => {
+  const clock = useClock();
+  const [now, setNow] = useState(() => { const c = chennaiNow(); return c.hours * 60 + c.minutes + c.seconds / 60; });
   useEffect(() => {
-    const timer = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 1) {
-          setIsOnboard(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-
-      setCurrentProgress((prev) => {
-        if (prev >= 100) return 100;
-        return prev + 1.2;
-      });
-    }, 1000);
-
+    if (!clock.isLive) return;
+    const timer = setInterval(() => { const c = chennaiNow(); setNow(c.hours * 60 + c.minutes + c.seconds / 60); }, 5000);
     return () => clearInterval(timer);
-  }, []);
+  }, [clock.isLive]);
 
-  const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
-  };
+  const times = useMemo(() => stopTimes(bus), [bus]);
+  const current = clock.isLive ? now : null;
+  const reached = current === null ? -1 : times.filter(s => s.minute <= current).length - 1;
+  const status = current === null ? null
+    : current < bus.departMinute ? `Train due at ${stationShort(bus.boardStationId)} in ${Math.ceil(bus.departMinute - current)} min`
+    : current >= bus.arriveMinute ? 'Scheduled to have arrived'
+    : `Scheduled near ${stationShort(times[Math.max(0, reached)].id)} · ${Math.ceil(bus.arriveMinute - current)} min to go`;
 
   return (
-    <div id="live-tracking-modal-overlay" className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 15 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="bg-white border border-slate-200/90 w-full max-w-lg rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden"
-      >
-        {/* Close button */}
-        <button
-          onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-900 transition-colors cursor-pointer"
-        >
+    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Trip in progress">
+      <div className="bg-white border border-slate-200 w-full max-w-lg rounded-3xl p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
+        <button type="button" onClick={onClose} aria-label="Close" className="absolute top-3 right-3 w-11 h-11 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 cursor-pointer">
           <X className="w-4 h-4" />
         </button>
-
-        {/* Header Badge */}
-        <div className="flex items-center gap-2 mb-4">
-          <span className="flex h-2.5 w-2.5 relative">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#0066B2]" />
-          </span>
-          <span className="text-xs font-bold text-[#0066B2] uppercase tracking-wider font-mono">
-            {isOnboard ? 'In-Transit CMRL Live Telemetry' : 'Train Inbound • Platform Screen Door Tracking'}
-          </span>
+        <div className="pr-10">
+          <span className="text-xs font-extrabold text-slate-600 uppercase tracking-widest">Your trip</span>
+          <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+            <TrainFront className={`w-5 h-5 ${bus.lineColor === 'green' ? 'text-emerald-600' : 'text-[#0066B2]'}`} />
+            {bus.routeNumber} towards {bus.terminusName}
+          </h2>
+          <p className="text-xs text-slate-600">
+            {formatClock(bus.departMinute)} → {formatClock(bus.arriveMinute)} · {bus.arriveMinute - bus.departMinute} min · ₹{bus.tokenFare}
+          </p>
+          <p className="text-xs font-bold text-[#0066B2] mt-2 min-h-[1rem]">
+            {status ?? 'You are planning ahead, so this shows the timetable only.'}
+          </p>
         </div>
 
-        {/* Train Title & Route */}
-        <div className="flex items-center justify-between gap-3 mb-6">
-          <div className="flex items-center gap-3">
-            <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-[#0066B2] font-black text-2xl font-mono shadow-xs font-heading">
-              {bus.routeNumber}
-            </div>
-            <div>
-              <h3 className="text-xl font-black text-slate-900 leading-tight font-heading">{bus.name}</h3>
-              <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                Corridor to <strong className="text-slate-800">{destination}</strong>
-              </p>
-            </div>
-          </div>
+        <ol className="mt-4 overflow-y-auto flex-1 pr-1">
+          {times.map((s, i) => {
+            const done = i <= reached;
+            const isTransfer = s.id === bus.transferAt;
+            const isEnd = i === 0 || i === times.length - 1;
+            return (
+              <li key={s.id} className="flex items-stretch gap-3">
+                <div className="flex flex-col items-center w-4">
+                  <span className={`w-0.5 flex-1 ${i === 0 ? 'bg-transparent' : done ? 'bg-[#0066B2]' : 'bg-slate-200'}`} />
+                  <span className={`rounded-full shrink-0 ${isEnd || isTransfer ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5'} ${done ? 'bg-[#0066B2]' : 'bg-white border-2 border-slate-300'}`} />
+                  <span className={`w-0.5 flex-1 ${i === times.length - 1 ? 'bg-transparent' : i < reached ? 'bg-[#0066B2]' : 'bg-slate-200'}`} />
+                </div>
+                <div className="flex-1 py-1.5 flex items-center justify-between gap-2 text-xs">
+                  <span className={`${isEnd || isTransfer ? 'font-extrabold text-slate-900' : 'text-slate-600'}`}>
+                    {stationShort(s.id)}
+                    {isTransfer && bus.secondLeg && <span className="ml-1 text-xs font-bold text-amber-700 inline-flex items-center gap-0.5"><Repeat className="w-3 h-3" />change to {bus.secondLeg.runNumber}</span>}
+                  </span>
+                  <span className="font-mono text-slate-600">{formatClock(Math.round(s.minute))}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
 
-          <div className="text-right">
-            <div className="text-[10px] text-slate-400 uppercase font-mono font-bold tracking-wider">
-              {isOnboard ? 'Trip Progress' : 'Expected Arrival'}
-            </div>
-            <div className="text-xl sm:text-2xl font-black font-mono text-emerald-600">
-              {isOnboard ? `${Math.round(currentProgress)}%` : (bus.realArrivalTime || formatTime(secondsRemaining))}
-            </div>
-            {!isOnboard && (
-              <div className="text-[10px] font-mono text-slate-400 font-bold">
-                ({formatTime(secondsRemaining)} remaining)
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Animated Live Route Progress Bar */}
-        <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 mb-5">
-          <div className="flex justify-between text-xs text-slate-500 font-semibold mb-2">
-            <span className="flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-slate-400" />
-              {currentStop.name.split(' ')[0]}
-            </span>
-            <span className="flex items-center gap-1 text-[#0066B2] font-bold">
-              <Compass className="w-3.5 h-3.5" />
-              {destination.split(' ')[0]}
-            </span>
-          </div>
-
-          {/* Transit track */}
-          <div className="relative w-full h-3 bg-slate-200 rounded-full overflow-hidden p-0.5">
-            <motion.div
-              className="h-full bg-[#0066B2] rounded-full"
-              style={{ width: `${currentProgress}%` }}
-              transition={{ ease: 'linear' }}
-            />
-          </div>
-
-          <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2 font-mono">
-            <span>Platform: {bus.platformNumber || 'Platform 2'}</span>
-            <span className="font-bold text-slate-700">Train Speed: 72 km/h</span>
-          </div>
-        </div>
-
-        {/* Live Onboard Sensor Stats */}
-        <div className="grid grid-cols-3 gap-2.5 mb-5 text-center">
-          <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-xs">
-            <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-0.5">Rake Load</div>
-            <div className="text-sm font-black text-slate-900 font-mono">{liveCapacity}% Full</div>
-          </div>
-          <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-xs">
-            <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-0.5">Coach 4 Aisle</div>
-            <div className="text-sm font-black text-emerald-600 font-bold">Clear (Rear)</div>
-          </div>
-          <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-xs">
-            <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-0.5">Climate / AC</div>
-            <div className="text-sm font-black text-[#0066B2]">{bus.acStatus}</div>
-          </div>
-        </div>
-
-        {/* Smart Coach Live Alert during trip */}
-        <div className="p-4 rounded-2xl bg-blue-50 border border-blue-100 flex items-start gap-3 mb-6">
-          <Zap className="w-4 h-4 text-[#0066B2] shrink-0 mt-0.5" />
-          <div className="text-xs text-slate-700">
-            <strong className="text-slate-900 block mb-0.5 font-bold">CMRL Smart Coach Staging:</strong>
-            {isOnboard
-              ? `You're safely onboard Chennai Metro Train ${bus.routeNumber}! Stand near left-side doors at ${destination} for direct escalator exit.`
-              : `Train ${bus.routeNumber} is decelerating into ${currentStop.name.split(' ')[0]} platform. Stand at Door Marker 14–16 for Coach 4 (Rear Car).`}
-          </div>
-        </div>
-
-        {/* Action Button */}
-        <button
-          id="confirm-trip-complete-btn"
-          onClick={onTripCompleted}
-          className="w-full py-3.5 px-4 rounded-2xl bg-[#0066B2] hover:bg-blue-700 text-white font-black text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-blue-600/20 active:scale-[0.99] cursor-pointer"
-        >
-          <CheckCircle2 className="w-4 h-4" />
-          {isOnboard ? 'Arrived at Destination • Tap Out & Complete' : 'Boarded Metro Train • Mark Onboard & Complete'}
-          <ArrowRight className="w-4 h-4" />
+        <p className="text-xs text-slate-600 mt-3">Times between stops are estimated from the timetable. Live train positions are not available to this app.</p>
+        <button type="button" onClick={onTripCompleted}
+          className="mt-3 w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer">
+          <CheckCircle2 className="w-4 h-4" />I've arrived — rate the crowd
         </button>
-      </motion.div>
+      </div>
     </div>
   );
 };

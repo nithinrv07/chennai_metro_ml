@@ -1,242 +1,276 @@
-import { BusTransit, RouteStop, JourneyOption, Language } from '../types';
-import { ALL_METRO_STATIONS, POPULAR_DESTINATIONS } from '../data/transitData';
-import { translations } from './translations';
+/**
+ * Turns timetable journeys (network.ts) + ML crowd forecasts (crowdModel.ts)
+ * into the train cards and journey options shown in the app.
+ *
+ * Every number shown to a commuter comes from one of three places:
+ *   - official CMRL timetable rules and fare chart (network.json)
+ *   - the trained crowd model (platform crowd at a station and time)
+ *   - the documented train-load heuristic in network.ts (direction, position, frequency)
+ */
+import { BusTransit, CrowdLevel, JourneyOption, JourneyOptionType, Language, MetroLineType } from '../types';
+import {
+  Journey, TrainRun, planJourneys, departuresFrom, estimateTrainLoad, loadLabel, formatClock,
+  stationShort, stationName, timeAt, isServiceOpen, STATION_BY_ID, stationPath,
+} from './network';
+import { forecast } from './crowdModel';
 
-export interface JourneyCalculationResult {
-  options: JourneyOption[];
-  bestOption: JourneyOption;
-  originStation: RouteStop;
-  destinationStation: RouteStop | { name: string; tamilName?: string };
-  isDirect: boolean;
-  estimatedStops: number;
+export interface PlannedTrain extends BusTransit {
+  departMinute: number;
+  arriveMinute: number;
+  boardStationId: string;
+  terminusName: string;
+  coachLoads: [number, number, number, number];
+  platformLoadPct: number;
+  platformLevel: 'Low' | 'Moderate' | 'High';
+  transfers: number;
+  transferAt?: string;
+  transferWaitMinutes?: number;
+  secondLeg?: { runNumber: string; towards: string; depart: number; arrive: number; loadPct: number };
+  stopsCount: number;
+  stationIds: string[];
+  tokenFare: number;
+  cardFare: number;
 }
 
-// Canonical station lists to determine line membership
-const BLUE_LINE_STATION_NAMES = [
-  'Wimco Nagar Depot Station',
-  'Wimco Nagar Metro Station',
-  'Tiruvottriyur Metro Station',
-  'Tiruvottriyur Theradi Station',
-  'Kaladipet Metro Station',
-  'Tollgate Metro Station',
-  'New Washermanpet Station',
-  'Tondiarpet Metro Station',
-  'Sir Theagaraya College Station',
-  'Washermanpet Metro Station',
-  'Mannadi Metro Station',
-  'High Court Metro Station',
-  'Puratchi Thalaivar Dr. M.G.R Central',
-  'Government Estate Metro Station',
-  'LIC Metro Station',
-  'Thousand Lights Metro Station',
-  'AG-DMS Metro Station',
-  'Teynampet Metro Station',
-  'Nandanam Metro Station',
-  'Saidapet Metro Station',
-  'Little Mount Metro Station',
-  'Guindy Metro Station',
-  'Alandur Interchange Station',
-  'Nanganallur Road Station',
-  'Meenambakkam Metro Station',
-  'Chennai International Airport (MAA)'
-];
+export interface TripPlan {
+  status: 'ok' | 'closed' | 'same_station' | 'unknown_station' | 'no_trains';
+  trains: PlannedTrain[];
+  options: JourneyOption[];
+}
 
-const GREEN_LINE_STATION_NAMES = [
-  'Puratchi Thalaivar Dr. M.G.R Central',
-  'Chennai Egmore Metro Station',
-  'Nehru Park Metro Station',
-  'Kilpauk Medical College Station',
-  "Pachaiyappa's College Station",
-  'Shenoy Nagar Metro Station',
-  'Anna Nagar East Metro Station',
-  'Anna Nagar Tower Station',
-  'Thirumangalam Metro Station',
-  'Koyambedu Metro Station',
-  'CMBT Metro Station',
-  'Arumbakkam Metro Station',
-  'Vadapalani Metro Station',
-  'Ashok Nagar Metro Station',
-  'Ekkattuthangal Metro Station',
-  'Alandur Interchange Station',
-  'St. Thomas Mount Metro Station'
-];
+const COACH_NAMES = ['Coach 1 (front, women only)', 'Coach 2', 'Coach 3', 'Coach 4 (rear)'];
+const COACH_NAMES_TA = ['பெட்டி 1 (முன், பெண்கள் மட்டும்)', 'பெட்டி 2', 'பெட்டி 3', 'பெட்டி 4 (பின்)'];
 
-/**
- * Calculate dynamic travel duration and fare between stations
- */
-export function estimateFareAndDuration(fromName: string, toName: string) {
-  // Approximate station count
-  let stops = 6;
-  const fromClean = fromName.toLowerCase();
-  const toClean = toName.toLowerCase();
+function lineType(run: TrainRun): MetroLineType {
+  return run.line === 'blue' ? 'Blue Line' : 'Green Line';
+}
 
-  const isFromBlue = BLUE_LINE_STATION_NAMES.some(s => s.toLowerCase().includes(fromClean) || fromClean.includes(s.toLowerCase().split(' ')[0]));
-  const isToBlue = BLUE_LINE_STATION_NAMES.some(s => s.toLowerCase().includes(toClean) || toClean.includes(s.toLowerCase().split(' ')[0]));
-  const isFromGreen = GREEN_LINE_STATION_NAMES.some(s => s.toLowerCase().includes(fromClean) || fromClean.includes(s.toLowerCase().split(' ')[0]));
-  const isToGreen = GREEN_LINE_STATION_NAMES.some(s => s.toLowerCase().includes(toClean) || toClean.includes(s.toLowerCase().split(' ')[0]));
+/** Where the train is according to the timetable at `minute`. */
+function scheduledPosition(run: TrainRun, minute: number): string {
+  if (minute < run.originDeparture) return `Waiting to leave ${stationShort(run.originId)}`;
+  for (let i = run.stops.length - 1; i >= 0; i--) {
+    const t = timeAt(run, run.stops[i])!;
+    if (t <= minute) {
+      if (t === minute || i === run.stops.length - 1) return `At ${stationShort(run.stops[i])}`;
+      return `Between ${stationShort(run.stops[i])} and ${stationShort(run.stops[i + 1])}`;
+    }
+  }
+  return `At ${stationShort(run.originId)}`;
+}
 
-  const direct = (isFromBlue && isToBlue) || (isFromGreen && isToGreen);
+/** Recommend a general coach (coach 1 is reserved for women on CMRL). */
+export function coachAdvice(coaches: number[], lang: Language = 'en'): { index: number; text: string } {
+  let best = 1;
+  for (let i = 2; i < 4; i++) if (coaches[i] < coaches[best]) best = i;
+  const middle = (coaches[1] + coaches[2]) / 2;
+  const lighter = Math.round(middle - coaches[best]);
+  const names = lang === 'ta' ? COACH_NAMES_TA : COACH_NAMES;
+  if (lighter < 5) {
+    return { index: best, text: lang === 'ta' ? 'எல்லா பெட்டிகளும் ஒரே அளவு நெரிசல்' : 'Load is even across coaches' };
+  }
+  return {
+    index: best,
+    text: lang === 'ta'
+      ? `${names[best]} - நடு பெட்டிகளை விட ${lighter}% குறைவு`
+      : `${names[best]}: about ${lighter}% lighter than the middle coaches`,
+  };
+}
 
-  if (toClean.includes('airport') || fromClean.includes('airport')) {
-    stops = 8;
-  } else if (toClean.includes('central') || fromClean.includes('central')) {
-    stops = direct ? 7 : 11;
-  } else if (toClean.includes('egmore') || toClean.includes('koyambedu')) {
-    stops = 5;
-  } else if (toClean.includes('wimco') || toClean.includes('high court')) {
-    stops = 12;
+function trainFromJourney(j: Journey, now: number, dayIndex: number, destId: string): PlannedTrain {
+  const legLoads = j.legs.map(leg => {
+    const f = forecast(leg.fromId, dayIndex, leg.depart);
+    return { f, est: estimateTrainLoad(leg.run, leg.fromId, { platformLoadPct: f.loadPct, dayIndex, minute: leg.depart }) };
+  });
+  const first = j.legs[0];
+  const { f, est } = legLoads[0];
+  const worst = Math.max(...legLoads.map(l => l.est.loadPct));
+  const level = loadLabel(worst) as CrowdLevel;
+  const advice = coachAdvice(est.coaches);
+  const second = j.legs[1];
+
+  const factors: BusTransit['factors'] = [
+    {
+      label: 'ML platform forecast',
+      impact: f.level === 'Low' ? 'positive' : f.level === 'Moderate' ? 'neutral' : 'negative',
+      detail: `${stationShort(first.fromId)} platform predicted ${f.level} (~${f.loadPct}% load, ${f.confidence}% confidence) at ${formatClock(first.depart)}`,
+      points: f.loadPct,
+    },
+    ...est.factors.map(x => ({
+      label: x.label,
+      impact: (x.effectPct < 0 ? 'positive' : x.effectPct > 0 ? 'negative' : 'neutral') as 'positive' | 'neutral' | 'negative',
+      detail: x.detail,
+      points: x.effectPct,
+    })),
+  ];
+  if (second) {
+    const l2 = legLoads[1].est.loadPct;
+    factors.push({
+      label: `Change at ${stationShort(second.fromId)}`,
+      impact: l2 > est.loadPct ? 'negative' : 'neutral',
+      detail: `Second train ${second.run.runNumber} towards ${stationShort(second.run.terminusId)} is estimated at ${l2}% load`,
+      points: l2 - est.loadPct,
+    });
   }
 
-  // Chennai Metro Fare slab: 0-2 km: ₹10, 2-4 km: ₹20, 4-9 km: ₹30, 9-18 km: ₹40, >18 km: ₹50
-  let standardFare = 40;
-  if (stops <= 3) standardFare = 20;
-  else if (stops <= 6) standardFare = 30;
-  else if (stops <= 10) standardFare = 40;
-  else standardFare = 50;
-
-  const singaraDiscount = Math.round(standardFare * 0.8);
-
-  const durationMin = Math.max(10, Math.round(stops * 2.2 + (direct ? 0 : 5)));
-
   return {
-    stops,
-    durationMin,
-    standardFare: `₹${standardFare}`,
-    singaraFare: `₹${singaraDiscount}`,
-    isDirect: direct,
-    transferStation: direct ? undefined : (fromClean.includes('airport') || fromClean.includes('guindy') ? 'Alandur Interchange Station' : 'Puratchi Thalaivar Dr. M.G.R Central'),
+    id: j.key,
+    routeNumber: first.run.runNumber,
+    name: `${lineType(first.run)} towards ${stationShort(first.run.terminusId)}`,
+    lineType: lineType(first.run),
+    lineColor: first.run.line,
+    destination: stationName(destId),
+    currentLocation: scheduledPosition(first.run, now),
+    nextStop: stationName(first.fromId),
+    arrivalMinutes: Math.max(0, first.depart - now),
+    realArrivalTime: formatClock(first.depart),
+    boardingProbability: Math.min(...legLoads.map(l => l.est.boardingProbability)),
+    crowdLevel: level,
+    capacityPercentage: worst,
+    seatsAvailable: est.seatsFree,
+    totalCapacity: 160,
+    historicalSuccessRate: est.boardingProbability,
+    confidenceScore: f.confidence,
+    isRecommended: false,
+    coachReason: advice.text,
+    fare: `₹${j.fare.token}`,
+    acStatus: 'Full AC',
+    doorsCount: 4,
+    platformNumber: `Towards ${stationShort(first.run.terminusId)}`,
+    wheelchairAccessible: true,
+    crowdBreakdown: { front: est.coaches[0], middle: Math.round((est.coaches[1] + est.coaches[2]) / 2), rear: est.coaches[3] },
+    coachBreakdown: { front: est.coaches[0], middle: Math.round((est.coaches[1] + est.coaches[2]) / 2), rear: est.coaches[3] },
+    factors,
+    departMinute: first.depart,
+    arriveMinute: j.arrive,
+    boardStationId: first.fromId,
+    terminusName: stationShort(first.run.terminusId),
+    coachLoads: est.coaches,
+    platformLoadPct: f.loadPct,
+    platformLevel: f.level,
+    transfers: j.transfers,
+    transferAt: j.transferAt,
+    transferWaitMinutes: second ? second.depart - first.arrive : undefined,
+    secondLeg: second ? {
+      runNumber: second.run.runNumber, towards: stationShort(second.run.terminusId),
+      depart: second.depart, arrive: second.arrive, loadPct: legLoads[1].est.loadPct,
+    } : undefined,
+    stopsCount: j.stopsCount,
+    stationIds: j.stationIds,
+    tokenFare: j.fare.token,
+    cardFare: j.fare.card,
   };
 }
 
-export function computeJourneyOptions(
-  originStation: RouteStop,
-  destinationName: string,
-  buses: BusTransit[],
-  isPeak: boolean = false,
-  lang: Language = 'en'
-): JourneyCalculationResult {
-  const t = translations[lang];
-  const { stops, durationMin, standardFare, singaraFare, isDirect, transferStation } = estimateFareAndDuration(
-    originStation.name,
-    destinationName
-  );
+const OPTION_TEXT: Record<JourneyOptionType, { en: string; ta: string; badgeEn: string; badgeTa: string }> = {
+  fastest: { en: 'Fastest', ta: 'அதிவேகம்', badgeEn: 'Arrives first', badgeTa: 'முதலில் சேரும்' },
+  least_crowded: { en: 'Least crowded', ta: 'குறைந்த நெரிசல்', badgeEn: 'Most room', badgeTa: 'அதிக இடம்' },
+  fewest_transfers: { en: 'Fewest changes', ta: 'குறைந்த மாற்றங்கள்', badgeEn: 'Simplest', badgeTa: 'எளிமையானது' },
+};
 
-  const destStop = ALL_METRO_STATIONS.find(s => s.name.toLowerCase() === destinationName.toLowerCase()) || 
-                   POPULAR_DESTINATIONS.find(d => d.name.toLowerCase() === destinationName.toLowerCase()) || 
-                   { name: destinationName, tamilName: '' };
+/** Plan a trip and pick the fastest / least crowded / fewest-change options (merged when identical). */
+export function planTrip(originId: string, destId: string, dayIndex: number, minute: number,
+  lang: Language = 'en'): TripPlan {
+  if (!STATION_BY_ID.has(originId) || !STATION_BY_ID.has(destId)) return { status: 'unknown_station', trains: [], options: [] };
+  if (originId === destId) return { status: 'same_station', trains: [], options: [] };
+  if (!isServiceOpen(minute)) return { status: 'closed', trains: [], options: [] };
 
-  const validBuses = buses && buses.length > 0 ? buses : [];
-  const primaryTrain = validBuses[0] || {
-    id: 'TR-FALLBACK-1',
-    routeNumber: 'BL-104',
-    name: 'Blue Line Express',
-    lineType: 'Blue Line',
-    lineColor: 'blue',
-    destination: destinationName,
-    currentLocation: originStation.name,
-    nextStop: 'Next Station',
-    arrivalMinutes: 2,
-    boardingProbability: isPeak ? 74 : 94,
-    crowdLevel: isPeak ? 'Moderate' : 'Low',
-    capacityPercentage: isPeak ? 68 : 34,
-    seatsAvailable: isPeak ? 18 : 36,
-    totalCapacity: 1200,
-    historicalSuccessRate: 92,
-    confidenceScore: 96,
-    fare: standardFare,
-    acStatus: 'Full AC',
-    doorsCount: 8,
-    wheelchairAccessible: true,
-    platformNumber: 'Platform 2',
-    crowdBreakdown: { front: 40, middle: 70, rear: 32 },
-    factors: [],
-  };
+  const journeys = planJourneys(originId, destId, dayIndex, minute, 60);
+  if (!journeys.length) return { status: 'no_trains', trains: [], options: [] };
+  const trains = journeys.map(j => trainFromJourney(j, minute, dayIndex, destId));
 
-  // Find least crowded train (highest probability or seats)
-  const leastCrowdedTrain = [...validBuses].sort((a, b) => b.boardingProbability - a.boardingProbability)[0] || primaryTrain;
+  // Only consider trains leaving in the next 25 minutes when looking for a quieter one
+  const soon = trains.filter(t => t.departMinute <= minute + 25);
+  const pool = soon.length ? soon : trains;
+  const fastest = [...pool].sort((a, b) => a.arriveMinute - b.arriveMinute)[0];
+  const leastCrowded = [...pool].sort((a, b) => a.capacityPercentage - b.capacityPercentage
+    || a.arriveMinute - b.arriveMinute)[0];
+  const fewest = [...pool].sort((a, b) => a.transfers - b.transfers || a.arriveMinute - b.arriveMinute)[0];
 
-  // Find fastest train (earliest arrival)
-  const fastestTrain = [...validBuses].sort((a, b) => a.arrivalMinutes - b.arrivalMinutes)[0] || primaryTrain;
+  const picks: [JourneyOptionType, PlannedTrain][] = [
+    ['fastest', fastest], ['least_crowded', leastCrowded], ['fewest_transfers', fewest],
+  ];
+  const grouped = new Map<string, { train: PlannedTrain; types: JourneyOptionType[] }>();
+  for (const [type, train] of picks) {
+    const g = grouped.get(train.id);
+    if (g) g.types.push(type);
+    else grouped.set(train.id, { train, types: [type] });
+  }
 
-  // 1. FASTEST ROUTE
-  const fastestOption: JourneyOption = {
-    type: 'fastest',
-    title: t.fastestTitle,
-    tamilTitle: translations.ta.fastestTitle,
-    badge: lang === 'ta' ? 'அதிவேகம்' : 'Fastest Arrival',
-    durationMinutes: durationMin,
-    durationFormatted: `${durationMin} min`,
-    fare: standardFare,
-    singaraFare,
-    stopsCount: stops,
-    transferCount: isDirect ? 0 : 1,
-    transferStationName: isDirect ? undefined : transferStation,
-    transferInstruction: isDirect 
-      ? (lang === 'ta' ? 'நேரடி ரயில் - மாற்றங்கள் இல்லை' : 'Direct Corridor Train (0 transfers)')
-      : (lang === 'ta' ? `1 இடமாற்றம் (${transferStation} இல்)` : `1 transfer at ${transferStation}`),
-    train: fastestTrain,
-    crowdLevel: fastestTrain.crowdLevel,
-    boardingProbability: fastestTrain.boardingProbability,
-    coachRecommendation: lang === 'ta' ? 'பெட்டி 4 (பின்பகுதி) - விரைவான வெளியேற்றம்' : 'Coach 4 (Rear Car DMC2) for fastest exit',
-  };
+  const options: JourneyOption[] = [...grouped.values()].map(({ train, types }) => {
+    const isTa = lang === 'ta';
+    const title = types.map(t => (isTa ? OPTION_TEXT[t].ta : OPTION_TEXT[t].en)).join(' · ');
+    const duration = train.arriveMinute - minute;
+    const transferText = train.transfers === 0
+      ? (isTa ? 'நேரடி ரயில், மாற்றம் இல்லை' : 'Direct train, no change')
+      : (isTa ? `${stationShort(train.transferAt!)} இல் 1 மாற்றம்` : `1 change at ${stationShort(train.transferAt!)}`);
+    return {
+      type: types[0],
+      types,
+      title,
+      tamilTitle: types.map(t => OPTION_TEXT[t].ta).join(' · '),
+      badge: types.map(t => (isTa ? OPTION_TEXT[t].badgeTa : OPTION_TEXT[t].badgeEn)).join(' · '),
+      durationMinutes: duration,
+      durationFormatted: `${duration} min`,
+      fare: `₹${train.tokenFare}`,
+      singaraFare: `₹${train.cardFare}`,
+      stopsCount: train.stopsCount,
+      transferCount: train.transfers,
+      transferStationName: train.transferAt ? stationName(train.transferAt) : undefined,
+      transferInstruction: transferText,
+      train,
+      crowdLevel: train.crowdLevel,
+      boardingProbability: train.boardingProbability,
+      coachRecommendation: coachAdvice(train.coachLoads, lang).text,
+    };
+  });
+  trains.forEach(t => { t.isRecommended = t.id === options[0].train.id; });
+  return { status: 'ok', trains, options };
+}
 
-  // 2. LEAST CROWDED ROUTE
-  const leastCrowdDuration = durationMin + (leastCrowdedTrain.id !== fastestTrain.id ? 4 : 0);
-  const leastCrowdedOption: JourneyOption = {
-    type: 'least_crowded',
-    title: t.leastCrowdedTitle,
-    tamilTitle: translations.ta.leastCrowdedTitle,
-    badge: lang === 'ta' ? 'அதிக இருக்கை வாய்ப்பு' : 'Highest Seating Chance',
-    durationMinutes: leastCrowdDuration,
-    durationFormatted: `${leastCrowdDuration} min`,
-    fare: standardFare,
-    singaraFare,
-    stopsCount: stops,
-    transferCount: isDirect ? 0 : 1,
-    transferStationName: isDirect ? undefined : transferStation,
-    transferInstruction: isDirect 
-      ? (lang === 'ta' ? 'அமைதியான பெட்டி - நேரடி பயணம்' : 'Low density direct rake (0 transfers)')
-      : (lang === 'ta' ? `1 இடமாற்றம் (${transferStation} இல்)` : `1 transfer at ${transferStation}`),
-    train: leastCrowdedTrain,
-    crowdLevel: 'Low',
-    boardingProbability: Math.min(99, leastCrowdedTrain.boardingProbability + 6),
-    coachRecommendation: lang === 'ta' ? 'பெட்டி 1 (பெண்கள் / முன் பகுதி) அல்லது பெட்டி 4 - 30+ காலி இருக்கைகள்' : 'Coach 1 (Front DMC1) or Coach 4 - 30+ vacant seats',
-  };
+/** All trains calling at a station soon (both directions), for the departure board. */
+export function departureBoard(stationId: string, dayIndex: number, minute: number, horizon = 20): PlannedTrain[] {
+  if (!isServiceOpen(minute)) return [];
+  return departuresFrom(stationId, dayIndex, minute, horizon).slice(0, 8).map(c => {
+    const j: Journey = {
+      key: c.run.key, depart: c.boardAt, arrive: c.arriveAt, transfers: 0,
+      legs: [{ run: c.run, fromId: stationId, toId: c.run.terminusId, depart: c.boardAt, arrive: c.arriveAt,
+        stationIds: c.run.stops.slice(c.run.stops.indexOf(stationId)) }],
+      stationIds: c.run.stops.slice(c.run.stops.indexOf(stationId)),
+      stopsCount: c.run.stops.length - 1 - c.run.stops.indexOf(stationId),
+      fare: { token: 0, card: 0 },
+    };
+    return trainFromJourney(j, minute, dayIndex, c.run.terminusId);
+  });
+}
 
-  // 3. FEWEST TRANSFERS ROUTE
-  const fewestTransfersDuration = durationMin + (isDirect ? 0 : 2);
-  const fewestTransfersOption: JourneyOption = {
-    type: 'fewest_transfers',
-    title: t.fewestTransfersTitle,
-    tamilTitle: translations.ta.fewestTransfersTitle,
-    badge: isDirect ? (lang === 'ta' ? 'நேரடி வழித்தடம்' : 'Direct Service') : (lang === 'ta' ? 'குறைந்த நடைபயிற்சி' : 'Minimum Walking'),
-    durationMinutes: fewestTransfersDuration,
-    durationFormatted: `${fewestTransfersDuration} min`,
-    fare: standardFare,
-    singaraFare,
-    stopsCount: stops,
-    transferCount: isDirect ? 0 : 1,
-    transferStationName: isDirect ? undefined : transferStation,
-    transferInstruction: isDirect 
-      ? (lang === 'ta' ? 'நேரடி மெட்ரோ - ரயில் மாற தேவையில்லை' : 'Direct train — stay on board till destination')
-      : (lang === 'ta' ? `தளம் 2 இல் இருந்து எளிதான குறுக்கு நடைபாதை (${transferStation})` : `Cross-platform transfer at ${transferStation}`),
-    train: primaryTrain,
-    crowdLevel: primaryTrain.crowdLevel,
-    boardingProbability: primaryTrain.boardingProbability,
-    coachRecommendation: lang === 'ta' ? 'நடு பெட்டிகள் (Coach 2 & 3) - லிஃப்ட் மற்றும் நகரும் படிக்கட்டுக்கு அருகில்' : 'Mid Coaches (TC1/TC2) near escalators & elevator exits',
-  };
+/** Map route between two stations (independent of time). */
+export function routeStations(originId: string, destId: string) {
+  return stationPath(originId, destId);
+}
 
-  const options: JourneyOption[] = [fastestOption, leastCrowdedOption, fewestTransfersOption];
-
-  // Best option is fastest unless crowd is very high
-  const bestOption = isPeak ? leastCrowdedOption : fastestOption;
-
+/**
+ * Recommendation rule (shown to the user):
+ * take the earliest-arriving train unless another train leaving soon is at least
+ * 15 points emptier and arrives no more than 8 minutes later.
+ */
+export function recommendTrain(trains: PlannedTrain[]): { train: PlannedTrain; reason: string; vs?: PlannedTrain } | null {
+  if (!trains.length) return null;
+  const fastest = [...trains].sort((a, b) => a.arriveMinute - b.arriveMinute)[0];
+  const quieter = trains
+    .filter(t => t.arriveMinute - fastest.arriveMinute <= 8 && fastest.capacityPercentage - t.capacityPercentage >= 15)
+    .sort((a, b) => a.capacityPercentage - b.capacityPercentage)[0];
+  if (quieter) {
+    return {
+      train: quieter, vs: fastest,
+      reason: `It is predicted to be ${fastest.capacityPercentage - quieter.capacityPercentage} points emptier than ${fastest.routeNumber} (${quieter.capacityPercentage}% vs ${fastest.capacityPercentage}%) and arrives only ${quieter.arriveMinute - fastest.arriveMinute} min later.`,
+    };
+  }
+  const next = trains.filter(t => t.id !== fastest.id).sort((a, b) => a.arriveMinute - b.arriveMinute)[0];
+  if (!next) return { train: fastest, reason: 'It is the only train in the next hour.' };
+  const loadDiff = next.capacityPercentage - fastest.capacityPercentage;
   return {
-    options,
-    bestOption,
-    originStation,
-    destinationStation: destStop,
-    isDirect,
-    estimatedStops: stops,
+    train: fastest, vs: next,
+    reason: `It arrives first (${formatClock(fastest.arriveMinute)}). The next option, ${next.routeNumber}, arrives ${next.arriveMinute - fastest.arriveMinute} min later and is predicted ${
+      Math.abs(loadDiff) < 5 ? 'about as crowded' : loadDiff > 0 ? `${loadDiff} points more crowded` : `only ${-loadDiff} points emptier`}, which is not worth the wait.`,
   };
 }

@@ -4,14 +4,14 @@ export type PriorityPreference = 'highest_probability' | 'fastest_travel' | 'gua
 
 export type CrowdLevel = 'Low' | 'Moderate' | 'High' | 'Very High' | 'Overflowing';
 
-export type MetroLineType = 'Blue Line' | 'Green Line' | 'Purple Line' | 'Blue / Green Line';
+export type MetroLineType = 'Blue Line' | 'Green Line';
 
 export interface BusTransit {
   id: string;
-  routeNumber: string; // e.g. 'BL-104', 'GL-208'
+  routeNumber: string; // timetable run number, e.g. 'BL-147'
   name: string; // e.g. 'Blue Line • Airport Express'
   lineType?: MetroLineType;
-  lineColor?: 'blue' | 'green' | 'purple';
+  lineColor?: 'blue' | 'green';
   destination: string;
   currentLocation: string;
   nextStop: string;
@@ -50,70 +50,20 @@ export interface BusTransit {
   }[];
 }
 
-// Alias for semantic clarity
-export type MetroTransit = BusTransit;
 
 export interface RouteStop {
   id: string;
   name: string;
+  short: string;
   tamilName?: string;
-  distanceMeters: number;
-  walkMinutes: number;
-  stationCrowd: CrowdLevel;
-  queueLength: number;
-  boardingRateHistorical: number; // %
-  busesServing: string[];
-  linesServing?: string[];
-  interchange?: boolean;
+  lines: ('blue' | 'green')[];
+  interchange: boolean;
+  kind: 'residential' | 'cbd' | 'hub' | 'leisure';
 }
 
-export interface CrowdDNAPoint {
-  timeSlot: string; // "07:30 AM"
-  hour: number;
-  minute: number;
-  crowdPercentage: number; // 0 - 100
-  crowdLevel: CrowdLevel;
-  boardingRate: number; // %
-  isPeak: boolean;
-  isBestTime: boolean;
-  recommendedAction?: string;
-}
 
-export interface DayPattern {
-  day: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday';
-  shortDay: string;
-  avgCrowd: number;
-  peakWindow: string;
-  bestWindow: string;
-  dataPoints: CrowdDNAPoint[];
-}
 
-export interface SmartCoachAdvice {
-  headline: string;
-  recommendedBusId: string;
-  comparisonDelta: string;
-  detailedReason: string;
-  actionableSteps: string[];
-  alternativeOption?: {
-    busId: string;
-    description: string;
-    tradeoff: string;
-  };
-  confidence: number;
-}
 
-export interface TripFeedback {
-  tripId: string;
-  busId: string;
-  routeNumber: string;
-  predictedProbability: number;
-  actualCrowd: CrowdLevel;
-  boardingSucceeded: boolean;
-  userWaitMinutes: number;
-  seatSecured: boolean;
-  comment?: string;
-  timestamp: string;
-}
 
 export interface UserProfile {
   id: string;
@@ -136,10 +86,11 @@ export type Language = 'en' | 'ta';
 
 export type JourneyOptionType = 'fastest' | 'least_crowded' | 'fewest_transfers';
 
-export type TelemetryDataSource = 'live' | 'predicted' | 'demo' | 'closed';
 
 export interface JourneyOption {
   type: JourneyOptionType;
+  /** All the labels this journey wins (e.g. fastest AND fewest changes). */
+  types: JourneyOptionType[];
   title: string;
   tamilTitle: string;
   badge: string;
