@@ -46,6 +46,7 @@ The app has three tabs: **Plan**, **Map** and **Crowd trends**. It is designed p
   - a compact From / To / time bar, then the train to take on the first screen: when it leaves, when it arrives, fare, changes, predicted crowd, best coach, and why it was chosen
   - the recommendation rule: the train that arrives first, unless one at least 15 points emptier arrives no more than 8 minutes later
   - the other trains as compact rows tagged *Fastest*, *Least crowded* or *Fewest changes*
+  - **time to reach the platform** (on the platform, 2, 5, 10, 15 or 20 min; default 5): when leaving now, trains you can't reach in time are skipped, and the card says when to set off
 - **Train details** (tap any train):
   - step-by-step directions
   - estimated load per coach (coach 1 is women only)
@@ -70,7 +71,7 @@ The app has three tabs: **Plan**, **Map** and **Crowd trends**. It is designed p
   - outside service hours (05:00–23:00) the app shows a "closed" state
   - only trains heading towards the destination are offered
 - **Works without the Python service**: the model's predictions for every station × day × 30-minute slot are bundled with the app, about 7 KB gzipped (`web/src/data/crowdSnapshot.json`). They are re-downloaded only when the server's model is newer.
-- **Languages**: English and Tamil for the interface. Recommendation explanations are still English only.
+- **Languages**: English and Tamil, including recommendation reasons, quick answers and the estimate details. Station names stay in English.
 
 ### Performance and accessibility (production build, Lighthouse mobile)
 
@@ -163,7 +164,7 @@ chennai_metro_ml/
     ├── src/components/        Plan, train details, Map, Crowd trends, dialogs
     ├── src/utils/             network, crowdModel, journeyEngine, mlApi, timeManager, translations
     ├── src/data/              network.json, crowdSnapshot.json
-    └── tests/planner.test.ts  Fares, validation, timetable, model time-dependence
+    └── tests/planner.test.ts  Fares, validation, timetable, walking time, Tamil, model time-dependence
 ```
 
 ## 8. Running it

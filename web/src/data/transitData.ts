@@ -12,6 +12,7 @@ export const INITIAL_PROFILE: UserProfile = {
   primaryDestination: 'stop-central',
   xpPoints: 0,
   contributionsCount: 0,
+  walkMinutes: 5,
   accuracyStreak: 0,
   notificationsEnabled: false,
   gpsEnabled: false,

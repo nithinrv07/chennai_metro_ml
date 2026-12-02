@@ -108,11 +108,12 @@ export default function App() {
   const simulatedTime = formatTime12h(activeHours, activeMinutes);
 
   const destinationId = resolveStation(selectedDestination)?.id ?? '';
+  const walkMinutes = isLive ? profile.walkMinutes ?? 5 : 0;
   const tripPlan = useMemo(
-    () => planTrip(currentStop.id, destinationId, dayIndex, minuteOfDay, language),
+    () => planTrip(currentStop.id, destinationId, dayIndex, minuteOfDay, language, walkMinutes),
     // modelVersion: recompute when fresh predictions arrive from the API
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currentStop.id, destinationId, dayIndex, minuteOfDay, language, modelVersion],
+    [currentStop.id, destinationId, dayIndex, minuteOfDay, language, walkMinutes, modelVersion],
   );
   const detailTrain = tripPlan.trains.find(t => t.id === detailTrainId) ?? null;
 
@@ -173,6 +174,7 @@ export default function App() {
               currentStop={currentStop}
               destination={selectedDestination}
               language={language}
+              walkMinutes={walkMinutes}
               message={planMessage}
               onOpenFrom={() => setPickerMode('from')}
               onOpenTo={() => setPickerMode('to')}
@@ -271,6 +273,9 @@ export default function App() {
           minutes={activeMinutes}
           isPeak={isPeak}
           peakLabel={peakLabel}
+          language={language}
+          walkMinutes={profile.walkMinutes ?? 5}
+          onChangeWalk={w => setProfile(p => ({ ...p, walkMinutes: w }))}
           onClose={() => setShowTimeModal(false)}
           onSelectPreset={handleSelectPreset}
           onSetLiveClock={handleSetLiveClock}

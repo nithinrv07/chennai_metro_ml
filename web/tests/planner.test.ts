@@ -109,3 +109,26 @@ test('API helpers return null when the model service is down', async () => {
   assert.equal(await fetchMLHealth(), null);
   assert.equal(await submitTripFeedback({ station_name: 'Guindy', actualCrowd: 'High', boardingSucceeded: true, seatSecured: false }), null);
 });
+
+test('walking time: trains you cannot reach are not offered', () => {
+  const now = 9 * 60 + 28;
+  const atPlatform = planTrip(id('Guindy'), id('Central'), WED, now, 'en', 0);
+  const tenMinAway = planTrip(id('Guindy'), id('Central'), WED, now, 'en', 10);
+  assert.ok(atPlatform.trains.some(t => t.departMinute < now + 10), 'expected a train within 10 min');
+  assert.ok(tenMinAway.trains.length > 0);
+  for (const t of tenMinAway.trains) assert.ok(t.departMinute >= now + 10, `${t.routeNumber} leaves ${t.departMinute}`);
+  const rec = recommendTrain(tenMinAway.trains)!;
+  assert.ok(rec.train.departMinute >= now + 10);
+  assert.equal(tenMinAway.trains.filter(t => t.isRecommended).length, 1);
+  assert.ok(tenMinAway.trains.find(t => t.isRecommended)!.id === rec.train.id);
+});
+
+test('Tamil: recommendation reason and estimate details are translated', () => {
+  const plan = planTrip(id('Guindy'), id('Central'), WED, 9 * 60 + 28, 'ta');
+  const rec = recommendTrain(plan.trains, 'ta')!;
+  assert.match(rec.reason, /[஀-௿]/);
+  for (const t of plan.trains) for (const f of t.factors) {
+    assert.match(f.label, /[஀-௿]/, f.label);
+    assert.match(f.detail, /[஀-௿]/, f.detail);
+  }
+});

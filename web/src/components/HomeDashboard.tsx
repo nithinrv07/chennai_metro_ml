@@ -13,6 +13,8 @@ interface HomeDashboardProps {
   currentStop: RouteStop;
   destination: string;
   language?: Language;
+  /** Minutes to reach the platform; 0 when planning for a chosen time. */
+  walkMinutes?: number;
   message?: string;
   onOpenFrom: () => void;
   onOpenTo: () => void;
@@ -35,14 +37,14 @@ const TAG: Record<JourneyOptionType, { en: string; ta: string; cls: string }> = 
 };
 
 export const HomeDashboard: React.FC<HomeDashboardProps> = ({
-  plan, currentStop, destination, language = 'en', message, onOpenFrom, onOpenTo, onSwap, onOpenTime,
+  plan, currentStop, destination, language = 'en', walkMinutes = 0, message, onOpenFrom, onOpenTo, onSwap, onOpenTime,
   onOpenDetails, onStartTrip, onOpenMap, onOpenModelInfo,
 }) => {
   const isTa = language === 'ta';
   const tr = (en: string, ta: string) => (isTa ? ta : en);
   const clock = useClock();
   const dest = resolveStation(destination);
-  const rec = useMemo(() => recommendTrain(plan.trains), [plan.trains]);
+  const rec = useMemo(() => recommendTrain(plan.trains, language), [plan.trains, language]);
   const tagsById = useMemo(() => new Map(plan.options.map(o => [o.train.id, o.types])), [plan.options]);
   const others = plan.trains.filter(t => t.id !== rec?.train.id);
 
@@ -51,6 +53,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     if (!clock.isLive) return tr(`Leaves ${formatClock(t.departMinute)}`, `${formatClock(t.departMinute)} க்கு புறப்படும்`);
     if (wait <= 0) return tr('Leaving now', 'இப்போது புறப்படுகிறது');
     return tr(`Leaves in ${wait} min`, `${wait} நிமிடத்தில் புறப்படும்`);
+  };
+
+  /** When to set off for the platform, given the walking time (only when leaving now). */
+  const setOffText = (t: PlannedTrain) => {
+    if (!clock.isLive || walkMinutes <= 0) return null;
+    const slack = t.departMinute - clock.minute - walkMinutes;
+    if (slack <= 1) return tr('Head to the platform now', 'இப்போதே நடைமேடைக்குச் செல்லவும்');
+    return tr(`Set off for the platform in ${slack} min (by ${formatClock(t.departMinute - walkMinutes)})`,
+      `${slack} நிமிடத்தில் நடைமேடைக்குப் புறப்படவும் (${formatClock(t.departMinute - walkMinutes)} க்குள்)`);
   };
 
   return (
@@ -79,11 +90,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <ArrowUpDown className="w-5 h-5" />
           </button>
         </div>
-        <button type="button" onClick={onOpenTime} aria-label={tr(`Travel time: ${clock.isLive ? 'now' : clock.dayName} ${clock.timeLabel}. Change`, 'பயண நேரத்தை மாற்று')}
+        <button type="button" onClick={onOpenTime} aria-label={tr(`Travel time: ${clock.isLive ? `now, ${walkMinutes} min to platform` : `${clock.dayName} ${clock.timeLabel}`}. Change`, 'பயண நேரத்தை மாற்று')}
           className="mt-2 w-full min-h-11 px-3 rounded-2xl hover:bg-slate-50 flex items-center gap-2 text-left cursor-pointer">
           <Clock className="w-4 h-4 text-slate-600 shrink-0" />
           <span className="text-sm font-semibold text-slate-900">
             {clock.isLive ? tr('Now', 'இப்போது') : clock.dayName} · {clock.timeLabel}
+            {clock.isLive && <span className="font-normal text-slate-600"> · {tr(`${walkMinutes} min to platform`, `நடைமேடைக்கு ${walkMinutes} நிமி`)}</span>}
           </span>
           {clock.isPeak && <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900">{tr('Peak hours', 'உச்ச நேரம்')}</span>}
           <span className="ml-auto text-sm font-bold text-[#0066B2]">{tr('Change', 'மாற்று')}</span>
@@ -117,7 +129,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#0066B2] uppercase tracking-wide">{tr('Take this train', 'இந்த ரயிலில் செல்லவும்')}</p>
               <h1 id="answer-title" className="text-xl font-extrabold text-slate-900 leading-tight">
-                {rec.train.routeNumber} <span className="text-base font-semibold text-slate-600">{tr('towards', 'நோக்கி')} {rec.train.terminusName}</span>
+                {rec.train.routeNumber} <span className="text-base font-semibold text-slate-600">{tr(`towards ${rec.train.terminusName}`, `${rec.train.terminusName} நோக்கி`)}</span>
               </h1>
             </div>
             <span className={`shrink-0 w-3 h-3 mt-1.5 rounded-full ${rec.train.lineColor === 'green' ? 'bg-emerald-600' : 'bg-[#0066B2]'}`} aria-hidden />
@@ -125,8 +137,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
           <div>
             <p className="text-2xl font-extrabold text-slate-900 font-mono">{leaveText(rec.train)}</p>
+            {setOffText(rec.train) && <p className="text-sm font-bold text-emerald-800">{setOffText(rec.train)}</p>}
             <p className="text-sm text-slate-700 font-mono">
-              {formatClock(rec.train.departMinute)} → {formatClock(rec.train.arriveMinute)} · {rec.train.arriveMinute - rec.train.departMinute} min · {rec.train.stopsCount} {tr('stops', 'நிறுத்தங்கள்')}
+              {formatClock(rec.train.departMinute)} → {formatClock(rec.train.arriveMinute)} · {rec.train.arriveMinute - rec.train.departMinute} {tr('min', 'நிமி')} · {rec.train.stopsCount} {tr('stops', 'நிறுத்தங்கள்')}
             </p>
           </div>
 
@@ -174,7 +187,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-slate-900 font-mono">
                       {formatClock(t.departMinute)} → {formatClock(t.arriveMinute)}
-                      <span className="font-sans font-normal text-slate-600"> · {t.arriveMinute - t.departMinute} min</span>
+                      <span className="font-sans font-normal text-slate-600"> · {t.arriveMinute - t.departMinute} {tr('min', 'நிமி')}</span>
                     </span>
                     <span className="block text-xs text-slate-600 truncate">
                       {t.routeNumber} · {t.transferAt ? tr(`change at ${stationShort(t.transferAt)}`, `${stationShort(t.transferAt)} இல் மாற்றம்`) : tr('direct', 'நேரடி')}

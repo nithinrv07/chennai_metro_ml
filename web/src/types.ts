@@ -75,6 +75,8 @@ export interface UserProfile {
   primaryDestination: string;
   xpPoints: number;
   contributionsCount: number;
+  /** Minutes needed to reach the platform when leaving now (ticket, stairs, walk). */
+  walkMinutes?: number;
   accuracyStreak: number;
   notificationsEnabled: boolean;
   gpsEnabled: boolean;

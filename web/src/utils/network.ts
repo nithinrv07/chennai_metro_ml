@@ -393,7 +393,7 @@ export interface TrainLoadEstimate {
   coaches: [number, number, number, number];
   seatsFree: number;
   boardingProbability: number;
-  factors: { label: string; detail: string; effectPct: number }[];
+  factors: { label: string; detail: string; labelTa: string; detailTa: string; effectPct: number }[];
 }
 
 const SEATS_PER_COACH = 40;
@@ -423,6 +423,8 @@ export function estimateTrainLoad(run: TrainRun, boardId: string, input: TrainLo
     factors.push({
       label: towardsCore ? 'Heading into the city' : 'Heading away from the city',
       detail: hour < 12 ? 'Morning rush flows towards Central / Anna Salai' : 'Evening rush flows out of the city centre',
+      labelTa: towardsCore ? 'நகர மையம் நோக்கி' : 'நகர மையத்திலிருந்து வெளியே',
+      detailTa: hour < 12 ? 'காலை நெரிசல் சென்ட்ரல் / அண்ணா சாலை நோக்கிச் செல்கிறது' : 'மாலை நெரிசல் நகர மையத்திலிருந்து வெளியே செல்கிறது',
       effectPct: Math.round((direction - 1) * 100),
     });
   }
@@ -434,6 +436,8 @@ export function estimateTrainLoad(run: TrainRun, boardId: string, input: TrainLo
     factors.push({
       label: hops === 0 ? 'Train starts here' : `Started ${hops} stop${hops > 1 ? 's' : ''} ago`,
       detail: `Begins at ${stationShort(run.originId)}, so fewer people are already on board`,
+      labelTa: hops === 0 ? 'ரயில் இங்கிருந்து தொடங்குகிறது' : `${hops} நிறுத்தங்களுக்கு முன் தொடங்கியது`,
+      detailTa: `${stationShort(run.originId)} இல் தொடங்குவதால் ஏற்கனவே குறைவான பயணிகள் இருப்பர்`,
       effectPct: Math.round((position - 1) * 100),
     });
   }
@@ -445,6 +449,8 @@ export function estimateTrainLoad(run: TrainRun, boardId: string, input: TrainLo
     factors.push({
       label: `Train every ${h} min`,
       detail: h < 7 ? 'Frequent trains share the platform crowd' : 'Less frequent trains collect a bigger crowd',
+      labelTa: `${h} நிமிடத்திற்கு ஒரு ரயில்`,
+      detailTa: h < 7 ? 'அடிக்கடி வரும் ரயில்கள் நடைமேடை நெரிசலைப் பகிர்கின்றன' : 'குறைவாக வரும் ரயில்களில் அதிக கூட்டம் சேரும்',
       effectPct: Math.round((frequency - 1) * 100),
     });
   }
