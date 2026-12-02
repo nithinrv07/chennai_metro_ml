@@ -9,6 +9,7 @@
  * uses the crowd-model predictions bundled at build time and says so in the UI.
  */
 import express from 'express';
+import compression from 'compression';
 import path from 'path';
 import { spawn } from 'child_process';
 import { createServer as createViteServer } from 'vite';
@@ -18,6 +19,7 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
 
+app.use(compression());
 app.use(express.json({ limit: '200kb' }));
 
 async function checkMLHealth(): Promise<boolean> {
@@ -116,6 +118,8 @@ async function start() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
+    // Hashed build files never change, so browsers may cache them for a year
+    app.use('/assets', express.static(path.join(distPath, 'assets'), { immutable: true, maxAge: '1y' }));
     app.use(express.static(distPath));
     app.get('*', (_req, res) => res.sendFile(path.join(distPath, 'index.html')));
   }

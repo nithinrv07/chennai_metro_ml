@@ -26,20 +26,20 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ profile, onClose, on
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Settings">
       <div className="bg-white border border-slate-200 w-full max-w-md rounded-3xl p-6 shadow-2xl relative space-y-5 max-h-[90vh] overflow-y-auto">
-        <button type="button" onClick={onClose} aria-label="Close" className="absolute top-5 right-5 p-2 rounded-full bg-slate-100 hover:bg-slate-200 cursor-pointer">
+        <button type="button" onClick={onClose} aria-label="Close" className="absolute top-3 right-3 w-11 h-11 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 cursor-pointer">
           <X className="w-4 h-4" />
         </button>
-        <h2 className="text-lg font-black text-slate-900">Settings</h2>
+        <h2 className="text-lg font-extrabold text-slate-900">Settings</h2>
 
         <label className="block">
           <span className="text-xs font-bold text-slate-700">Your name (shown in the header)</span>
           <input value={name} onChange={e => setName(e.target.value)} maxLength={40}
-            className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+            className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 min-h-11 text-sm focus:outline-none focus:border-blue-500" />
         </label>
 
         <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
           Crowd reports you have sent: <strong className="font-mono text-slate-900">{profile.contributionsCount}</strong>
-          <p className="text-[11px] text-slate-500 mt-1">Reports are used the next time the crowd model is retrained. Your start station, destination and name are saved only in this browser.</p>
+          <p className="text-xs text-slate-600 mt-1">Reports are used the next time the crowd model is retrained. Your start station, destination and name are saved only in this browser.</p>
         </div>
 
         <button type="button" onClick={() => { onClose(); onOpenCrowdDNA(); }}

@@ -65,14 +65,14 @@ export const TripCompletedModal: React.FC<TripCompletedModalProps> = ({ bus, pro
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Rate your trip">
       <div className="bg-white border border-slate-200 w-full max-w-md rounded-3xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
-        <button type="button" onClick={onClose} aria-label="Close" className="absolute top-5 right-5 p-2 rounded-full bg-slate-100 hover:bg-slate-200 cursor-pointer">
+        <button type="button" onClick={onClose} aria-label="Close" className="absolute top-3 right-3 w-11 h-11 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 cursor-pointer">
           <X className="w-4 h-4" />
         </button>
 
         {state === 'saved' || state === 'offline' ? (
           <div className="text-center space-y-3 py-4">
-            <CheckCircle2 className={`w-10 h-10 mx-auto ${state === 'saved' ? 'text-emerald-600' : 'text-slate-400'}`} />
-            <h2 className="text-lg font-black text-slate-900">{state === 'saved' ? 'Thanks, report saved' : 'Could not save your report'}</h2>
+            <CheckCircle2 className={`w-10 h-10 mx-auto ${state === 'saved' ? 'text-emerald-600' : 'text-slate-600'}`} />
+            <h2 className="text-lg font-extrabold text-slate-900">{state === 'saved' ? 'Thanks, report saved' : 'Could not save your report'}</h2>
             <p className="text-sm text-slate-600">
               {state === 'saved'
                 ? 'Your report is stored and will be included the next time the crowd model is retrained.'
@@ -83,8 +83,8 @@ export const TripCompletedModal: React.FC<TripCompletedModalProps> = ({ bus, pro
         ) : (
           <div className="space-y-4">
             <div className="pr-10">
-              <h2 className="text-lg font-black text-slate-900">How crowded was it?</h2>
-              <p className="text-xs text-slate-500">
+              <h2 className="text-lg font-extrabold text-slate-900">How crowded was it?</h2>
+              <p className="text-xs text-slate-600">
                 {bus.routeNumber} from {stationShort(bus.boardStationId)} at {formatClock(bus.departMinute)}. We predicted {bus.crowdLevel.toLowerCase()} (~{bus.capacityPercentage}%).
               </p>
             </div>
@@ -92,8 +92,8 @@ export const TripCompletedModal: React.FC<TripCompletedModalProps> = ({ bus, pro
               {OPTIONS.map(o => (
                 <button key={o.level} type="button" onClick={() => setFelt(o.level)} aria-pressed={felt === o.level}
                   className={`p-3 rounded-2xl border text-left cursor-pointer ${felt === o.level ? 'border-[#0066B2] bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}`}>
-                  <div className="text-sm font-black text-slate-900">{o.label}</div>
-                  <div className="text-[11px] text-slate-500">{o.desc}</div>
+                  <div className="text-sm font-extrabold text-slate-900">{o.label}</div>
+                  <div className="text-xs text-slate-600">{o.desc}</div>
                 </button>
               ))}
             </div>
@@ -106,7 +106,7 @@ export const TripCompletedModal: React.FC<TripCompletedModalProps> = ({ bus, pro
               I got a seat
             </label>
             <button type="button" onClick={submit} disabled={!felt || state === 'sending'}
-              className="w-full py-3 rounded-2xl bg-[#0066B2] text-white font-black text-sm flex items-center justify-center gap-2 disabled:opacity-40 cursor-pointer">
+              className="w-full py-3 rounded-2xl bg-[#0066B2] text-white font-extrabold text-sm flex items-center justify-center gap-2 disabled:opacity-40 cursor-pointer">
               <Send className="w-4 h-4" />{state === 'sending' ? 'Sending…' : 'Send report'}
             </button>
           </div>

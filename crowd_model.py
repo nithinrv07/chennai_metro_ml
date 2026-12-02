@@ -5,6 +5,7 @@ The model predicts the platform crowd level (Low / Moderate / High) of a station
 for a given day of week and time of day. It deliberately does NOT take an
 "is peak hour" flag: peaks must be learned from the time of day itself.
 """
+import base64
 import json
 import math
 import os
@@ -273,7 +274,8 @@ def build_snapshot(model, metrics: Dict) -> Dict:
 
     The web app ships this file so it shows real model output even when the
     Python API is not deployed (for example on a static Vercel build).
-    Layout: probs[station][day][slot] = [pLow, pModerate, pHigh] as integers 0-100.
+    Layout: `data` is base64 of uint8 pairs [pLow, pHigh] (percent) ordered
+    station -> day (0 = Monday) -> slot; pModerate = 100 - pLow - pHigh.
     """
     ids = [s["id"] for s in NETWORK["stations"]]
     s_col, t_col, d_col = [], [], []
@@ -283,6 +285,9 @@ def build_snapshot(model, metrics: Dict) -> Dict:
                 s_col.append(sid); t_col.append(t); d_col.append(d)
     P = predict_proba(model, s_col, t_col, d_col)
     P = np.rint(P * 100).astype(int).reshape(len(ids), 7, len(SNAPSHOT_SLOTS), 3)
+    low_high = np.clip(P[..., [0, 2]], 0, 100)
+    over = low_high.sum(axis=-1) > 100  # rounding can push the pair past 100
+    low_high[over, 1] = 100 - low_high[over, 0]
     return {
         "generatedAt": metrics.get("trained_at"),
         "classes": CLASSES,
@@ -295,5 +300,7 @@ def build_snapshot(model, metrics: Dict) -> Dict:
                                                  "total_training_samples", "total_testing_samples", "model_type",
                                                  "dataset", "feedback_samples_used")},
         "stations": ids,
-        "probs": P.tolist(),
+        "slots": len(SNAPSHOT_SLOTS),
+        "encoding": "base64-uint8-low-high",
+        "data": base64.b64encode(low_high.astype(np.uint8).tobytes()).decode("ascii"),
     }

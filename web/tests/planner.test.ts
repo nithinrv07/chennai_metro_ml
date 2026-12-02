@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { STATIONS, fareBetween, resolveStation, isPeakTime, directTrains } from '../src/utils/network';
-import { planTrip } from '../src/utils/journeyEngine';
+
 import { forecast } from '../src/utils/crowdModel';
 import { fetchMLHealth, submitTripFeedback } from '../src/utils/mlApi';
-import { recommendTrain } from '../src/components/SmartCoach';
+import { planTrip, recommendTrain } from '../src/utils/journeyEngine';
 
 const WED = 2;
 const SUN = 6;
@@ -33,6 +33,15 @@ test('crowd forecast changes with time of day', () => {
   const rush = forecast(id('Guindy'), WED, 9 * 60 + 30);
   const midday = forecast(id('Guindy'), WED, 14 * 60 + 30);
   assert.ok(rush.loadPct > midday.loadPct + 20, `${rush.loadPct} vs ${midday.loadPct}`);
+});
+
+test('compact snapshot decodes to valid probabilities for every station', () => {
+  for (const s of STATIONS) {
+    const f = forecast(s.id, WED, 8 * 60 + 15);
+    const sum = f.probabilities.Low + f.probabilities.Moderate + f.probabilities.High;
+    assert.ok(Math.abs(sum - 1) < 1e-6, `${s.id}: ${sum}`);
+    assert.ok(f.confidence > 0, s.id);
+  }
 });
 
 test('planner validates input', () => {

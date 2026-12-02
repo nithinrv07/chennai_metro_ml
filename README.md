@@ -40,34 +40,54 @@ CMRL does not publish per-station, per-30-minute ridership. Because of that, the
 
 ## 3. Features
 
-- **Plan**:
-  - trip options, each tagged *Fastest*, *Least crowded* and/or *Fewest changes* (one card per train, never duplicated)
-  - a "How is this estimated?" breakdown for every train
-  - a network crowding chart
-  - a departure board for both directions
-- **Map**:
-  - schematic map of both lines with the recommended route highlighted
-  - stops, fare and duration identical to the Plan tab
-  - crowding overlay
-  - per-station departures
-  - labels are spaced so they never overlap on phones
-- **My Trip**:
-  - the recommended train, with the rule behind it ("arrives first, unless a train ≥15 points emptier arrives ≤8 min later")
+The app has three tabs: **Plan**, **Map** and **Crowd trends**. It is designed phone-first.
+
+- **Plan** (answer first):
+  - a compact From / To / time bar, then the train to take on the first screen: when it leaves, when it arrives, fare, changes, predicted crowd, best coach, and why it was chosen
+  - the recommendation rule: the train that arrives first, unless one at least 15 points emptier arrives no more than 8 minutes later
+  - the other trains as compact rows tagged *Fastest*, *Least crowded* or *Fewest changes*
+- **Train details** (tap any train):
   - step-by-step directions
-  - coach loads
-  - comparison table
-  - quick questions answered from the plan
-  - optional Gemini answers to free-text questions, grounded only in the trip plan (requires `GEMINI_API_KEY`)
-- **Crowd Trends**:
-  - the day curve for any station, with busiest and quietest windows
-  - a week heatmap; tap a slot to plan at that time
-- **Trip reports**: after a trip, commuters can report how crowded it was. Reports are stored and used the next time the model is retrained.
+  - estimated load per coach (coach 1 is women only)
+  - quick answers ("Will I get a seat?", "Should I wait?")
+  - "How is this estimated?" with every factor, plus a what-if slider
+  - optional Gemini answers to free-text questions, grounded in the trip plan (requires `GEMINI_API_KEY`)
+- **Map**:
+  - schematic map of both lines with the planned route highlighted
+  - stops, fare and journey time identical to Plan
+  - a crowding overlay
+  - departures for any station
+  - crowding along each line
+- **Crowd trends**:
+  - the day curve for any station, usable by tap or arrow keys
+  - busiest and quietest windows
+  - a week heatmap
+  - "plan at this time"
+- **Trip reports**: after a trip, commuters can report how crowded it was. Reports are used the next time the model is retrained.
 - **Validation**:
   - same origin and destination is rejected
   - unknown stations are rejected
   - outside service hours (05:00–23:00) the app shows a "closed" state
   - only trains heading towards the destination are offered
-- **Works without the Python service**: the model's predictions for every station × day × 30-minute slot are bundled with the web app (`web/src/data/crowdSnapshot.json`). The app uses them automatically, and labels them "offline copy", when the API is unreachable (e.g. a static Vercel deployment).
+- **Works without the Python service**: the model's predictions for every station × day × 30-minute slot are bundled with the app, about 7 KB gzipped (`web/src/data/crowdSnapshot.json`). They are re-downloaded only when the server's model is newer.
+- **Languages**: English and Tamil for the interface. Recommendation explanations are still English only.
+
+### Performance and accessibility (production build, Lighthouse mobile)
+
+| | Before redesign | Now |
+|---|---|---|
+| Performance / Accessibility / Best practices / SEO | 65 / 95 / 100 / 91 | **99 / 100 / 100 / 100** |
+| Largest contentful paint (simulated slow 4G) | 5.5 s | 2.0 s |
+| Data transferred | 765 KB | 155 KB |
+| Train answer on a throttled mid-range phone | 4.7 s, below the fold | 1.3 s, on the first screen |
+
+Other measures:
+
+- every control has a touch target of at least 44 px
+- all text is at least 12 px
+- crowd levels are always given in words as well as colour
+- charts work with a keyboard
+- the system font shows until the one web font loads
 
 ## 4. Crowd model
 
@@ -139,7 +159,7 @@ chennai_metro_ml/
 └── web/
     ├── server.ts              Express server / API proxy
     ├── src/App.tsx            App shell, clock, trip plan
-    ├── src/components/        Plan, Map, My Trip, Crowd Trends, dialogs
+    ├── src/components/        Plan, train details, Map, Crowd trends, dialogs
     ├── src/utils/             network, crowdModel, journeyEngine, mlApi, timeManager, translations
     ├── src/data/              network.json, crowdSnapshot.json
     └── tests/planner.test.ts  Fares, validation, timetable, model time-dependence
@@ -158,11 +178,12 @@ python train_crowd_model.py         # also refreshes web/src/data/crowdSnapshot.
 cd web
 npm install
 npm run dev                         # http://localhost:3000 (starts ml_service.py if it is not running)
+npm run build && npm start          # production build with compression
 npm test                            # planner and API tests
 npm run lint                        # TypeScript check
 ```
 
-- To enable free-text answers on My Trip, set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`) before `npm run dev`.
+- To enable free-text answers in the train details, set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`) before `npm run dev`.
 - The FastAPI docs are at `http://localhost:8000/docs`.
 
 ## 9. Limitations and next steps

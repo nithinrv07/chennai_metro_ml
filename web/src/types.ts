@@ -86,13 +86,6 @@ export type Language = 'en' | 'ta';
 
 export type JourneyOptionType = 'fastest' | 'least_crowded' | 'fewest_transfers';
 
-/**
- * Where crowd numbers come from:
- *  predicted - live Python model API
- *  snapshot  - the same model's predictions bundled with the app (API not deployed)
- *  closed    - outside service hours (05:00 - 23:00)
- */
-export type TelemetryDataSource = 'predicted' | 'snapshot' | 'closed';
 
 export interface JourneyOption {
   type: JourneyOptionType;

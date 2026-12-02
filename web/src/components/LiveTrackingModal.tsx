@@ -48,16 +48,16 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({ bus, onClo
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Trip in progress">
       <div className="bg-white border border-slate-200 w-full max-w-lg rounded-3xl p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
-        <button type="button" onClick={onClose} aria-label="Close" className="absolute top-5 right-5 p-2 rounded-full bg-slate-100 hover:bg-slate-200 cursor-pointer">
+        <button type="button" onClick={onClose} aria-label="Close" className="absolute top-3 right-3 w-11 h-11 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 cursor-pointer">
           <X className="w-4 h-4" />
         </button>
         <div className="pr-10">
-          <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Your trip</span>
-          <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
+          <span className="text-xs font-extrabold text-slate-600 uppercase tracking-widest">Your trip</span>
+          <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
             <TrainFront className={`w-5 h-5 ${bus.lineColor === 'green' ? 'text-emerald-600' : 'text-[#0066B2]'}`} />
             {bus.routeNumber} towards {bus.terminusName}
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             {formatClock(bus.departMinute)} → {formatClock(bus.arriveMinute)} · {bus.arriveMinute - bus.departMinute} min · ₹{bus.tokenFare}
           </p>
           <p className="text-xs font-bold text-[#0066B2] mt-2 min-h-[1rem]">
@@ -78,20 +78,20 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({ bus, onClo
                   <span className={`w-0.5 flex-1 ${i === times.length - 1 ? 'bg-transparent' : i < reached ? 'bg-[#0066B2]' : 'bg-slate-200'}`} />
                 </div>
                 <div className="flex-1 py-1.5 flex items-center justify-between gap-2 text-xs">
-                  <span className={`${isEnd || isTransfer ? 'font-black text-slate-900' : 'text-slate-600'}`}>
+                  <span className={`${isEnd || isTransfer ? 'font-extrabold text-slate-900' : 'text-slate-600'}`}>
                     {stationShort(s.id)}
-                    {isTransfer && bus.secondLeg && <span className="ml-1 text-[10px] font-bold text-amber-700 inline-flex items-center gap-0.5"><Repeat className="w-3 h-3" />change to {bus.secondLeg.runNumber}</span>}
+                    {isTransfer && bus.secondLeg && <span className="ml-1 text-xs font-bold text-amber-700 inline-flex items-center gap-0.5"><Repeat className="w-3 h-3" />change to {bus.secondLeg.runNumber}</span>}
                   </span>
-                  <span className="font-mono text-slate-500">{formatClock(Math.round(s.minute))}</span>
+                  <span className="font-mono text-slate-600">{formatClock(Math.round(s.minute))}</span>
                 </div>
               </li>
             );
           })}
         </ol>
 
-        <p className="text-[10px] text-slate-400 mt-3">Times between stops are estimated from the timetable. Live train positions are not available to this app.</p>
+        <p className="text-xs text-slate-600 mt-3">Times between stops are estimated from the timetable. Live train positions are not available to this app.</p>
         <button type="button" onClick={onTripCompleted}
-          className="mt-3 w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer">
+          className="mt-3 w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer">
           <CheckCircle2 className="w-4 h-4" />I've arrived — rate the crowd
         </button>
       </div>

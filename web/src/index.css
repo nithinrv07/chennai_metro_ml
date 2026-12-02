@@ -1,10 +1,19 @@
 @import "tailwindcss";
 
+/* One font family everywhere; "mono" text (times, fares, %) keeps the same font with aligned digits */
+@theme {
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Tamil', sans-serif;
+  --font-mono: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+@layer utilities {
+  .font-mono { font-variant-numeric: tabular-nums; }
+}
+
 @layer base {
   :root {
-    --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
+    --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Tamil', sans-serif;
+    --font-heading: var(--font-body);
   }
 
   body {
@@ -23,9 +32,6 @@
     letter-spacing: -0.02em;
   }
 
-  .font-mono {
-    font-family: var(--font-mono);
-  }
 
   ::selection {
     background-color: rgba(0, 102, 178, 0.18);
@@ -78,4 +84,14 @@
 
 .navy-card-glow {
   background: radial-gradient(circle at 80% 20%, rgba(0, 102, 178, 0.35) 0%, rgba(10, 37, 64, 0) 70%), #0a2540;
+}
+
+/* Lightweight replacements for the old animation library */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-fade-up { animation: fade-up 0.18s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up { animation: none; }
 }

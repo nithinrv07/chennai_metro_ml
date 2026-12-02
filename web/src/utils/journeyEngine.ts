@@ -247,3 +247,30 @@ export function departureBoard(stationId: string, dayIndex: number, minute: numb
 export function routeStations(originId: string, destId: string) {
   return stationPath(originId, destId);
 }
+
+/**
+ * Recommendation rule (shown to the user):
+ * take the earliest-arriving train unless another train leaving soon is at least
+ * 15 points emptier and arrives no more than 8 minutes later.
+ */
+export function recommendTrain(trains: PlannedTrain[]): { train: PlannedTrain; reason: string; vs?: PlannedTrain } | null {
+  if (!trains.length) return null;
+  const fastest = [...trains].sort((a, b) => a.arriveMinute - b.arriveMinute)[0];
+  const quieter = trains
+    .filter(t => t.arriveMinute - fastest.arriveMinute <= 8 && fastest.capacityPercentage - t.capacityPercentage >= 15)
+    .sort((a, b) => a.capacityPercentage - b.capacityPercentage)[0];
+  if (quieter) {
+    return {
+      train: quieter, vs: fastest,
+      reason: `It is predicted to be ${fastest.capacityPercentage - quieter.capacityPercentage} points emptier than ${fastest.routeNumber} (${quieter.capacityPercentage}% vs ${fastest.capacityPercentage}%) and arrives only ${quieter.arriveMinute - fastest.arriveMinute} min later.`,
+    };
+  }
+  const next = trains.filter(t => t.id !== fastest.id).sort((a, b) => a.arriveMinute - b.arriveMinute)[0];
+  if (!next) return { train: fastest, reason: 'It is the only train in the next hour.' };
+  const loadDiff = next.capacityPercentage - fastest.capacityPercentage;
+  return {
+    train: fastest, vs: next,
+    reason: `It arrives first (${formatClock(fastest.arriveMinute)}). The next option, ${next.routeNumber}, arrives ${next.arriveMinute - fastest.arriveMinute} min later and is predicted ${
+      Math.abs(loadDiff) < 5 ? 'about as crowded' : loadDiff > 0 ? `${loadDiff} points more crowded` : `only ${-loadDiff} points emptier`}, which is not worth the wait.`,
+  };
+}

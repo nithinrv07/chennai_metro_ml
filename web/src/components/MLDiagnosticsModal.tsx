@@ -69,21 +69,21 @@ export const MLDiagnosticsModal: React.FC<MLDiagnosticsModalProps> = ({ isOpen, 
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-blue-50 text-[#0066B2]"><Cpu className="w-5 h-5" /></div>
             <div>
-              <h2 className="text-lg font-black text-slate-900">About the crowd model</h2>
-              <p className="text-xs text-slate-500">
+              <h2 className="text-lg font-extrabold text-slate-900">About the crowd model</h2>
+              <p className="text-xs text-slate-600">
                 {live ? 'Live model API' : `Offline copy bundled with the app${getSnapshotTime() ? ` (generated ${getSnapshotTime()!.slice(0, 10)})` : ''}`}
               </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-xl hover:bg-slate-100 cursor-pointer"><X className="w-5 h-5" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-slate-100 cursor-pointer"><X className="w-5 h-5" /></button>
         </div>
 
         <div className="p-5 space-y-6">
           <section className="space-y-2">
-            <h3 className="text-sm font-black text-slate-900">How well it predicts (held-out test days)</h3>
+            <h3 className="text-sm font-extrabold text-slate-900">How well it predicts (held-out test days)</h3>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
-                <thead><tr className="text-left text-[10px] uppercase text-slate-400"><th className="py-1.5">Method</th><th className="py-1.5">Accuracy</th><th className="py-1.5">Macro F1</th></tr></thead>
+                <thead><tr className="text-left text-xs uppercase text-slate-600"><th className="py-1.5">Method</th><th className="py-1.5">Accuracy</th><th className="py-1.5">Macro F1</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {rows.map(([name, acc, f1], i) => (
                     <tr key={name} className={i === 0 ? 'font-bold text-slate-900' : 'text-slate-600'}>
@@ -93,14 +93,14 @@ export const MLDiagnosticsModal: React.FC<MLDiagnosticsModalProps> = ({ isOpen, 
                 </tbody>
               </table>
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-600">
               Trained on {metrics.train?.toLocaleString() ?? '—'} samples ({metrics.trainWindow}), tested on {metrics.test?.toLocaleString() ?? '—'} later samples ({metrics.testWindow}).
               Log loss {typeof metrics.logLoss === 'number' ? metrics.logLoss.toFixed(3) : '—'}. Commuter reports used: {metrics.feedback}.
               Macro F1 matters most here because most time slots are quiet.
             </p>
           </section>
 
-          <section className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex gap-2">
+          <section className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex gap-2">
             <Info className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
               The training data is <strong>synthetic</strong>: generated from station type (residential, business district, hub, leisure), time of day and day of week
@@ -110,23 +110,23 @@ export const MLDiagnosticsModal: React.FC<MLDiagnosticsModalProps> = ({ isOpen, 
           </section>
 
           <section className="space-y-3">
-            <h3 className="text-sm font-black text-slate-900">Try it</h3>
+            <h3 className="text-sm font-extrabold text-slate-900">Try it</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <select value={stationId} onChange={e => setStationId(e.target.value)} aria-label="Station"
-                className="bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-xs">
+                className="bg-slate-50 border border-slate-200 rounded-xl px-2 min-h-11 text-sm">
                 {ALL_METRO_STATIONS.map(s => <option key={s.id} value={s.id}>{s.short}</option>)}
               </select>
               <select value={day} onChange={e => setDay(Number(e.target.value))} aria-label="Day"
-                className="bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-xs">
+                className="bg-slate-50 border border-slate-200 rounded-xl px-2 min-h-11 text-sm">
                 {DAY_NAMES.map((d, i) => <option key={d} value={i}>{d}</option>)}
               </select>
               <input type="time" value={formatClock(minute)} min="05:00" max="22:59" step={300} aria-label="Time"
                 onChange={e => { const [h, mm] = e.target.value.split(':').map(Number); if (!Number.isNaN(h)) setMinute(h * 60 + (mm || 0)); }}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-xs" />
+                className="bg-slate-50 border border-slate-200 rounded-xl px-2 min-h-11 text-sm" />
             </div>
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-              <div className="text-sm font-black text-slate-900">
-                {f.level} <span className="text-slate-500 font-semibold">· ~{f.loadPct}% platform load{isPeakTime(day, minute) ? ' · peak service' : ''}</span>
+              <div className="text-sm font-extrabold text-slate-900">
+                {f.level} <span className="text-slate-600 font-semibold">· ~{f.loadPct}% platform load{isPeakTime(day, minute) ? ' · peak service' : ''}</span>
               </div>
               {(['Low', 'Moderate', 'High'] as const).map(k => (
                 <div key={k} className="flex items-center gap-2 text-xs">
@@ -137,16 +137,16 @@ export const MLDiagnosticsModal: React.FC<MLDiagnosticsModalProps> = ({ isOpen, 
                   <span className="w-10 text-right font-mono">{Math.round(f.probabilities[k] * 100)}%</span>
                 </div>
               ))}
-              <p className="text-[10px] text-slate-400">Inputs: station, station type and size, time of day, day of week, weekend. The app never sends a "peak" flag; peak is derived from the time.</p>
+              <p className="text-xs text-slate-600">Inputs: station, station type and size, time of day, day of week, weekend. The app never sends a "peak" flag; peak is derived from the time.</p>
             </div>
           </section>
 
           <section className="flex items-center justify-between gap-3 flex-wrap">
-            <span className="text-[11px] text-slate-500 flex items-center gap-1"><Database className="w-3.5 h-3.5" />
+            <span className="text-xs text-slate-600 flex items-center gap-1"><Database className="w-3.5 h-3.5" />
               {live ? 'Retraining adds commuter trip reports to the training data.' : 'Retraining needs the Python model service (python ml_service.py).'}
             </span>
             <button type="button" onClick={handleRetrain} disabled={!live || retraining}
-              className="px-4 py-2 rounded-xl bg-[#0066B2] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer">
+              className="min-h-11 px-4 rounded-xl bg-[#0066B2] text-white text-sm font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer">
               <RefreshCw className={`w-3.5 h-3.5 ${retraining ? 'animate-spin' : ''}`} />{retraining ? 'Retraining…' : 'Retrain model'}
             </button>
           </section>

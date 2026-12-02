@@ -21,8 +21,10 @@ export interface CrowdSnapshot {
   loadPctByClass: Record<CrowdClass, number>;
   metrics: Record<string, string | number | null>;
   stations: string[];
-  /** probs[station][day][slot] = [Low, Moderate, High] in percent */
-  probs: number[][][][];
+  slots: number;
+  encoding: 'base64-uint8-low-high';
+  /** base64 of uint8 [pLow, pHigh] pairs, station -> day -> slot; pModerate = 100 - pLow - pHigh */
+  data: string;
 }
 
 export interface StationForecast {
@@ -37,6 +39,22 @@ export interface StationForecast {
 let snapshot: CrowdSnapshot = bundled as unknown as CrowdSnapshot;
 let source: ModelSource = 'bundled';
 let stationRow = new Map(snapshot.stations.map((id, i) => [id, i]));
+let bytes = decode(snapshot.data);
+
+function decode(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** [Low, Moderate, High] in percent for one station/day/slot. */
+function slotProbs(row: number, day: number, slot: number): [number, number, number] {
+  const k = ((row * 7 + day) * snapshot.slots + slot) * 2;
+  const low = bytes[k];
+  const high = bytes[k + 1];
+  return [low, Math.max(0, 100 - low - high), high];
+}
 
 export function getModelSource(): ModelSource {
   return source;
@@ -50,8 +68,17 @@ export function getSnapshotTime(): string | null {
   return snapshot.generatedAt;
 }
 
-/** Try to load fresh predictions from the Python API. Returns true when the live model is in use. */
-export async function refreshFromApi(timeoutMs = 4000): Promise<boolean> {
+/**
+ * Switch to the live model API when it is reachable. The predictions are only
+ * downloaded again when the server's model is newer than the copy bundled with
+ * the app (`trainedAt` comes from /api/ml/health). Returns true when live.
+ */
+export async function refreshFromApi(trainedAt: string | null | undefined, timeoutMs = 4000): Promise<boolean> {
+  if (!trainedAt) return false;
+  if (trainedAt === snapshot.generatedAt) {
+    source = 'live';
+    return true;
+  }
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -59,9 +86,10 @@ export async function refreshFromApi(timeoutMs = 4000): Promise<boolean> {
     clearTimeout(timer);
     if (!res.ok) return false;
     const data = (await res.json()) as CrowdSnapshot;
-    if (!Array.isArray(data?.probs) || !Array.isArray(data?.stations)) return false;
+    if (typeof data?.data !== 'string' || !Array.isArray(data?.stations) || !data.slots) return false;
     snapshot = data;
     stationRow = new Map(snapshot.stations.map((id, i) => [id, i]));
+    bytes = decode(snapshot.data);
     source = 'live';
     return true;
   } catch {
@@ -72,16 +100,18 @@ export async function refreshFromApi(timeoutMs = 4000): Promise<boolean> {
 /** Predicted platform crowd at a station for a day (0 = Monday) and minute of day. */
 export function forecast(stationId: string, dayIndex: number, minute: number): StationForecast {
   const row = stationRow.get(stationId);
-  const days = row === undefined ? undefined : snapshot.probs[row];
-  const slots = days?.[((dayIndex % 7) + 7) % 7];
-  if (!slots || !STATION_BY_ID.has(stationId)) {
+  if (row === undefined || !STATION_BY_ID.has(stationId)) {
     return { probabilities: { Low: 1, Moderate: 0, High: 0 }, level: 'Low', confidence: 0, loadPct: 0 };
   }
+  const day = ((dayIndex % 7) + 7) % 7;
+  const n = snapshot.slots;
   const pos = (minute / 60 - snapshot.slotStart) / snapshot.slotStep;
-  const i = Math.max(0, Math.min(slots.length - 1, Math.floor(pos)));
-  const j = Math.min(slots.length - 1, i + 1);
+  const i = Math.max(0, Math.min(n - 1, Math.floor(pos)));
+  const j = Math.min(n - 1, i + 1);
   const w = Math.max(0, Math.min(1, pos - i));
-  const p = [0, 1, 2].map(k => ((1 - w) * slots[i][k] + w * slots[j][k]) / 100);
+  const a = slotProbs(row, day, i);
+  const b = slotProbs(row, day, j);
+  const p = [0, 1, 2].map(k => ((1 - w) * a[k] + w * b[k]) / 100);
   const total = p[0] + p[1] + p[2] || 1;
   const [low, moderate, high] = p.map(x => x / total);
   const classes: CrowdClass[] = ['Low', 'Moderate', 'High'];

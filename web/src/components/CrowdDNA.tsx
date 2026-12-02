@@ -59,16 +59,16 @@ export const CrowdDNA: React.FC<CrowdDNAProps> = ({ currentStop, activeDayName, 
       <section className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 shadow-xs space-y-5">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
-            <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">
+            <span className="text-xs font-extrabold text-slate-600 uppercase tracking-widest flex items-center gap-1">
               <BarChart3 className="w-3.5 h-3.5" />{isTa ? 'நெரிசல் போக்குகள்' : 'Crowd trends'}
             </span>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">{currentStop.short}</h1>
-            <p className="text-xs text-slate-500 max-w-xl">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">{currentStop.short}</h1>
+            <p className="text-xs text-slate-600 max-w-xl">
               {isTa ? 'ஒவ்வொரு 30 நிமிடத்திற்கும் கணிக்கப்பட்ட நடைமேடை நெரிசல்.' : 'Predicted platform crowding every 30 minutes, from the crowd model.'}
             </p>
           </div>
           {onOpenStationModal && (
-            <button type="button" onClick={onOpenStationModal} className="text-xs font-bold text-[#0066B2] hover:underline flex items-center gap-1 cursor-pointer">
+            <button type="button" onClick={onOpenStationModal} className="min-h-11 px-3 rounded-xl text-sm font-bold text-[#0066B2] hover:bg-blue-50 flex items-center gap-1 cursor-pointer">
               <MapPin className="w-3.5 h-3.5" />{isTa ? 'நிலையத்தை மாற்று' : 'Change station'}
             </button>
           )}
@@ -77,7 +77,7 @@ export const CrowdDNA: React.FC<CrowdDNAProps> = ({ currentStop, activeDayName, 
         <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist">
           {DAY_NAMES.map((d, i) => (
             <button key={d} type="button" role="tab" aria-selected={i === dayIdx} onClick={() => { setDayIdx(i); setHover(null); }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer ${i === dayIdx ? 'bg-[#0066B2] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+              className={`min-h-11 min-w-11 px-3 rounded-xl text-sm font-bold shrink-0 cursor-pointer ${i === dayIdx ? 'bg-[#0066B2] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
               {d.slice(0, 3)}
             </button>
           ))}
@@ -85,27 +85,27 @@ export const CrowdDNA: React.FC<CrowdDNAProps> = ({ currentStop, activeDayName, 
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200">
-            <div className="text-[10px] font-black uppercase text-rose-700 flex items-center gap-1"><TrendingUp className="w-3 h-3" />{isTa ? 'அதிக நெரிசல்' : 'Busiest'}</div>
-            <div className="text-lg font-black text-slate-900 font-mono">{formatClock(busiest.minute)}</div>
+            <div className="text-xs font-extrabold uppercase text-rose-700 flex items-center gap-1"><TrendingUp className="w-3 h-3" />{isTa ? 'அதிக நெரிசல்' : 'Busiest'}</div>
+            <div className="text-lg font-extrabold text-slate-900 font-mono">{formatClock(busiest.minute)}</div>
             <div className="text-xs text-slate-600">~{busiest.forecast.loadPct}% {isTa ? 'நெரிசல்' : 'platform load'}</div>
           </div>
           <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
-            <div className="text-[10px] font-black uppercase text-emerald-700 flex items-center gap-1"><TrendingDown className="w-3 h-3" />{isTa ? 'காலை சிறந்த நேரம்' : 'Quietest morning hour'}</div>
+            <div className="text-xs font-extrabold uppercase text-emerald-700 flex items-center gap-1"><TrendingDown className="w-3 h-3" />{isTa ? 'காலை சிறந்த நேரம்' : 'Quietest morning hour'}</div>
             {morning ? (
               <button type="button" onClick={() => pick(morning.start)} className="text-left cursor-pointer">
-                <div className="text-lg font-black text-slate-900 font-mono">{formatClock(morning.start)}–{formatClock(morning.start + 60)}</div>
+                <div className="text-lg font-extrabold text-slate-900 font-mono">{formatClock(morning.start)}–{formatClock(morning.start + 60)}</div>
                 <div className="text-xs text-slate-600">~{Math.round(morning.avg)}% · {isTa ? 'திட்டமிட தொடவும்' : 'tap to plan'}</div>
               </button>
-            ) : <div className="text-xs text-slate-500">—</div>}
+            ) : <div className="text-xs text-slate-600">—</div>}
           </div>
           <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
-            <div className="text-[10px] font-black uppercase text-emerald-700 flex items-center gap-1"><TrendingDown className="w-3 h-3" />{isTa ? 'மாலை சிறந்த நேரம்' : 'Quietest evening hour'}</div>
+            <div className="text-xs font-extrabold uppercase text-emerald-700 flex items-center gap-1"><TrendingDown className="w-3 h-3" />{isTa ? 'மாலை சிறந்த நேரம்' : 'Quietest evening hour'}</div>
             {evening ? (
               <button type="button" onClick={() => pick(evening.start)} className="text-left cursor-pointer">
-                <div className="text-lg font-black text-slate-900 font-mono">{formatClock(evening.start)}–{formatClock(evening.start + 60)}</div>
+                <div className="text-lg font-extrabold text-slate-900 font-mono">{formatClock(evening.start)}–{formatClock(evening.start + 60)}</div>
                 <div className="text-xs text-slate-600">~{Math.round(evening.avg)}% · {isTa ? 'திட்டமிட தொடவும்' : 'tap to plan'}</div>
               </button>
-            ) : <div className="text-xs text-slate-500">—</div>}
+            ) : <div className="text-xs text-slate-600">—</div>}
           </div>
         </div>
 
@@ -119,43 +119,54 @@ export const CrowdDNA: React.FC<CrowdDNAProps> = ({ currentStop, activeDayName, 
         )}
 
         {/* Day curve */}
-        <div>
-          <div className="flex items-end gap-[2px] h-40 border-b border-slate-200" onMouseLeave={() => setHover(null)}>
+        <div id="day-curve">
+          <div
+            role="slider" tabIndex={0}
+            aria-label={isTa ? 'நாள் முழுவதும் நெரிசல். அம்புக்குறி விசைகளால் நேரத்தை மாற்றவும்.' : 'Crowding through the day. Use arrow keys to move between times.'}
+            aria-valuemin={0} aria-valuemax={curve.length - 1} aria-valuenow={hover ?? Math.max(0, nowIdx)}
+            aria-valuetext={sel ? `${formatClock(sel.minute)}, ${sel.forecast.level}, about ${sel.forecast.loadPct}%` : undefined}
+            onKeyDown={e => {
+              const cur = hover ?? Math.max(0, nowIdx);
+              if (e.key === 'ArrowRight') { e.preventDefault(); setHover(Math.min(curve.length - 1, cur + 1)); }
+              if (e.key === 'ArrowLeft') { e.preventDefault(); setHover(Math.max(0, cur - 1)); }
+            }}
+            onPointerDown={e => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setHover(Math.min(curve.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * curve.length))));
+            }}
+            className="flex items-end gap-[2px] h-40 border-b border-slate-300 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-[#0066B2] touch-none">
             {curve.map((s, i) => {
               const peak = isPeakTime(dayIdx, s.minute);
               const isNow = nowSlot?.minute === s.minute;
               return (
-                <button key={s.minute} type="button" onClick={() => setHover(i)} onMouseEnter={() => setHover(i)}
-                  aria-label={`${formatClock(s.minute)}: ${s.forecast.level}, about ${s.forecast.loadPct}%`}
-                  className="flex-1 h-full flex flex-col justify-end cursor-pointer min-w-0 relative">
-                  <span className={`block w-full rounded-t-sm ${barColor(s.forecast.loadPct)} ${hover === i ? 'opacity-100 ring-2 ring-slate-900' : peak ? 'opacity-90' : 'opacity-60'} ${isNow ? 'ring-2 ring-[#0066B2]' : ''}`}
-                    style={{ height: `${Math.max(4, s.forecast.loadPct)}%` }} />
-                </button>
+                <span key={s.minute}
+                  className={`flex-1 rounded-t-sm ${barColor(s.forecast.loadPct)} ${hover === i ? 'opacity-100 ring-2 ring-slate-900' : peak ? 'opacity-95' : 'opacity-60'} ${isNow ? 'ring-2 ring-[#0066B2]' : ''}`}
+                  style={{ height: `${Math.max(4, s.forecast.loadPct)}%` }} />
               );
             })}
           </div>
-          <div className="relative h-4 text-[10px] text-slate-400 font-semibold font-mono">
+          <div className="relative h-5 text-xs text-slate-600 font-semibold font-mono" aria-hidden>
             {curve.map((s, i) => (s.minute % 180 === 0 ? (
               <span key={s.minute} className="absolute -translate-x-1/2" style={{ left: `${((i + 0.5) / curve.length) * 100}%` }}>{String(s.minute / 60).padStart(2, '0')}:00</span>
             ) : null))}
           </div>
-          <div className="min-h-[52px] mt-2">
+          <div className="min-h-16 mt-2" aria-live="polite">
             {sel ? (
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
                 <div className="text-xs">
-                  <div className="font-black text-slate-900">{DAY_NAMES[dayIdx]} {formatClock(sel.minute)}{isPeakTime(dayIdx, sel.minute) ? (isTa ? ' · உச்ச நேரம்' : ' · peak service') : ''}</div>
-                  <div className="text-slate-500">
+                  <div className="font-extrabold text-slate-900">{DAY_NAMES[dayIdx]} {formatClock(sel.minute)}{isPeakTime(dayIdx, sel.minute) ? (isTa ? ' · உச்ச நேரம்' : ' · peak service') : ''}</div>
+                  <div className="text-slate-600">
                     {sel.forecast.level} (~{sel.forecast.loadPct}%) · Low {Math.round(sel.forecast.probabilities.Low * 100)}% / Moderate {Math.round(sel.forecast.probabilities.Moderate * 100)}% / High {Math.round(sel.forecast.probabilities.High * 100)}%
                   </div>
                 </div>
                 {onSelectTimeSlot && (
-                  <button type="button" onClick={() => pick(sel.minute)} className="px-3 py-1.5 rounded-xl bg-[#0066B2] text-white text-[11px] font-bold shrink-0 cursor-pointer">
+                  <button type="button" onClick={() => pick(sel.minute)} className="min-h-11 px-3 rounded-xl bg-[#0066B2] text-white text-sm font-bold shrink-0 cursor-pointer">
                     {isTa ? 'இந்த நேரத்தில் திட்டமிடு' : 'Plan at this time'}
                   </button>
                 )}
               </div>
             ) : (
-              <p className="text-[11px] text-slate-400 pt-2">{isTa ? 'விவரங்களுக்கு ஒரு பட்டையைத் தொடவும்.' : `Day average ~${avg}%. Tap a bar for the class probabilities. Brighter bars are official peak-service hours.`}</p>
+              <p className="text-xs text-slate-600 pt-2">{isTa ? 'விவரங்களுக்கு ஒரு பட்டையைத் தொடவும்.' : `Day average ~${avg}%. Tap the chart (or use arrow keys) to see a time. Brighter bars are official peak hours.`}</p>
             )}
           </div>
         </div>
@@ -163,31 +174,34 @@ export const CrowdDNA: React.FC<CrowdDNAProps> = ({ currentStop, activeDayName, 
 
       {/* Week heatmap */}
       <section className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs">
-        <h3 className="text-base font-black text-slate-900">{isTa ? 'வாராந்திர வரைபடம்' : 'Week at a glance'}</h3>
-        <p className="text-xs text-slate-500 mb-3">{isTa ? 'ஒவ்வொரு கட்டமும் 30 நிமிடம்.' : 'Each cell is 30 minutes, 05:00 to 23:00. Tap a cell to plan at that time.'}</p>
-        <div className="space-y-[3px]">
+        <h3 className="text-base font-extrabold text-slate-900">{isTa ? 'வாராந்திர வரைபடம்' : 'Week at a glance'}</h3>
+        <p className="text-xs text-slate-600 mb-3">{isTa ? 'ஒவ்வொரு கட்டமும் 30 நிமிடம்.' : 'Each cell is 30 minutes, 05:00 to 23:00. Tap a cell to see it in the chart above.'}</p>
+        <div className="space-y-1" aria-hidden>
           {week.map((dayC, d) => (
             <div key={d} className="flex items-center gap-2">
-              <span className={`w-8 text-[10px] font-bold shrink-0 ${d === dayIdx ? 'text-[#0066B2]' : 'text-slate-500'}`}>{DAY_NAMES[d].slice(0, 3)}</span>
-              <div className="flex-1 flex gap-[2px]">
+              <span className={`w-9 text-xs font-bold shrink-0 ${d === dayIdx ? 'text-[#0066B2]' : 'text-slate-600'}`}>{DAY_NAMES[d].slice(0, 3)}</span>
+              <div className="flex-1 flex gap-[2px] h-6 cursor-pointer"
+                onPointerDown={e => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setDayIdx(d);
+                  document.getElementById('day-curve')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  setHover(Math.min(dayC.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * dayC.length))));
+                }}>
                 {dayC.map(s => (
-                  <button key={s.minute} type="button" title={`${DAY_NAMES[d]} ${formatClock(s.minute)} · ~${s.forecast.loadPct}%`}
-                    aria-label={`${DAY_NAMES[d]} ${formatClock(s.minute)}, about ${s.forecast.loadPct}%`}
-                    onClick={() => onSelectTimeSlot?.(Math.floor(s.minute / 60), s.minute % 60, DAY_NAMES[d])}
-                    className={`flex-1 h-4 rounded-[2px] cursor-pointer ${cellColor(s.forecast.loadPct)}`} />
+                  <span key={s.minute} className={`flex-1 rounded-[2px] ${cellColor(s.forecast.loadPct)}`} />
                 ))}
               </div>
             </div>
           ))}
         </div>
-        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] font-semibold text-slate-500">
+        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold text-slate-600">
           {[['bg-emerald-200', '<25%'], ['bg-emerald-400', '25–40%'], ['bg-amber-300', '40–55%'], ['bg-amber-500', '55–70%'], ['bg-rose-400', '70–85%'], ['bg-rose-600', '>85%']].map(([c, l]) => (
             <span key={l} className="flex items-center gap-1"><span className={`w-2.5 h-2.5 rounded-sm ${c}`} />{l}</span>
           ))}
         </div>
       </section>
 
-      <section className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 flex items-start gap-2">
+      <section className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
         <Info className="w-4 h-4 shrink-0 mt-0.5" />
         <span>
           {isTa ? 'இந்தக் கணிப்புகள் செயற்கை (synthetic) பயிற்சித் தரவில் பயிற்றுவிக்கப்பட்ட Random Forest மாதிரியிலிருந்து வருகின்றன. உண்மையான CMRL பயணிகள் எண்ணிக்கை அல்ல.'

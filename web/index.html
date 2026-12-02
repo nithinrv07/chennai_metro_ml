@@ -3,18 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Chennai Metro (CMRL) - Boarding Probability Engine & Smart Coach</title>
-    <meta name="description" content="Chennai Metro Rail (CMRL) AI-powered boarding probability prediction engine, Smart Coach station advisor, and 4-car rake Crowd DNA analytics." />
-    <meta property="og:title" content="Chennai Metro (CMRL) - Boarding Probability Engine" />
-    <meta property="og:description" content="Chennai Metro Rail (CMRL) AI-powered boarding probability prediction engine, Smart Coach station advisor, and 4-car rake Crowd DNA analytics." />
+    <title>Chennai Metro – next train, fare and crowd forecast</title>
+    <meta name="description" content="Which Chennai Metro train should I take? Next trains from the CMRL timetable, official fares, and predicted crowding by coach for all 41 stations." />
+    <meta property="og:title" content="Chennai Metro – next train, fare and crowd forecast" />
+    <meta property="og:description" content="Next trains, official fares and predicted crowding for all 41 Chennai Metro stations." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <meta name="theme-color" content="#0066B2" />
+    <!-- One font family, loaded without blocking the first paint (system font shows until it arrives) -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap"></noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app starts (replaced by React) -->
+      <div class="min-h-screen bg-[#F4F7FA]">
+        <div class="h-14 px-3 bg-white border-b border-slate-200 flex items-center gap-2">
+          <span class="w-9 h-9 rounded-xl bg-[#0066B2]"></span>
+          <span class="font-extrabold text-base text-slate-900">Chennai Metro</span>
+        </div>
+        <p class="px-4 py-8 text-sm text-slate-600" role="status">Finding your next train…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
