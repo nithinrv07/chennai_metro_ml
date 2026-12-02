@@ -9,20 +9,14 @@ interface SplashScreenProps {
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
   const [progress, setProgress] = useState(0);
 
+  // Brief brand moment only (~0.6 s); the app itself is already loaded.
+  const done = React.useRef(onComplete);
+  done.current = onComplete;
   useEffect(() => {
-    const timer = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(timer);
-          setTimeout(onComplete, 400);
-          return 100;
-        }
-        return prev + 20;
-      });
-    }, 280);
-
-    return () => clearInterval(timer);
-  }, [onComplete]);
+    const timer = setInterval(() => setProgress(prev => Math.min(100, prev + 34)), 120);
+    const finish = setTimeout(() => done.current(), 600);
+    return () => { clearInterval(timer); clearTimeout(finish); };
+  }, []);
 
   return (
     <div id="splash-screen" className="fixed inset-0 z-50 bg-[#F4F7FA] flex flex-col items-center justify-center p-6 text-[#1A1C1E] overflow-hidden">
@@ -52,25 +46,25 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
           Chennai <span className="text-[#0066B2]">Metro</span>
         </h1>
         <p className="text-xs text-gray-500 font-medium max-w-xs mb-6">
-          Boarding Probability Prediction Engine • Smart Coach • 4-Car Crowd DNA
+          Train times, fares and predicted crowding for Chennai Metro
         </p>
 
         {/* Feature Highlights Pills */}
         <div className="grid grid-cols-3 gap-2.5 w-full mb-6">
           <div className="bg-gray-50 border border-gray-100 rounded-2xl p-3 flex flex-col items-center shadow-xs">
             <Activity className="w-4 h-4 text-[#0066B2] mb-1" />
-            <span className="text-[11px] font-bold text-gray-800">ML Predictor</span>
-            <span className="text-[9px] text-gray-400 font-semibold">91% Accuracy</span>
+            <span className="text-[11px] font-bold text-gray-800">Crowd model</span>
+            <span className="text-[9px] text-gray-400 font-semibold">Crowd forecasts</span>
           </div>
           <div className="bg-gray-50 border border-gray-100 rounded-2xl p-3 flex flex-col items-center shadow-xs">
             <Zap className="w-4 h-4 text-amber-500 mb-1" />
-            <span className="text-[11px] font-bold text-gray-800">Smart Coach</span>
-            <span className="text-[9px] text-gray-400 font-semibold">Door & Staging</span>
+            <span className="text-[11px] font-bold text-gray-800">Trip guide</span>
+            <span className="text-[9px] text-gray-400 font-semibold">Which coach</span>
           </div>
           <div className="bg-gray-50 border border-gray-100 rounded-2xl p-3 flex flex-col items-center shadow-xs">
             <ShieldCheck className="w-4 h-4 text-emerald-600 mb-1" />
-            <span className="text-[11px] font-bold text-gray-800">Crowd DNA</span>
-            <span className="text-[9px] text-gray-400 font-semibold">Guindy Corridor</span>
+            <span className="text-[11px] font-bold text-gray-800">Crowd trends</span>
+            <span className="text-[9px] text-gray-400 font-semibold">All 41 stations</span>
           </div>
         </div>
 

@@ -122,7 +122,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </div>
 
-        {/* Right Action Icons: Language Toggle, Admin ML Ops, Profile */}
+        {/* Right Action Icons: Language Toggle, Model info, Settings */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Bilingual Language Switcher Toggle */}
           {onToggleLanguage && (
@@ -140,17 +140,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {/* Admin ML Operations Button (Decoupled Admin Tooling) */}
+          {/* Crowd model info */}
           <button
             id="navbar-admin-ml-btn"
             onClick={onOpenMLModal}
-            title={isTa ? "நிர்வாக AI & மாதிரி பயிற்சி கட்டுப்பாட்டகம்" : "Admin View: Scikit-Learn Model Telemetry, Retraining & Diagnostics"}
-            aria-label="Admin ML Operations and Retraining"
+            title={isTa ? "நெரிசல் மாதிரி பற்றி" : "About the crowd model"}
+            aria-label="About the crowd model"
             className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
           >
             <Cpu className="w-3.5 h-3.5 text-[#0066B2] shrink-0" />
             <span className="hidden md:inline font-mono text-[11px]">
-              {isTa ? 'AI நிர்வாகம்' : 'Admin ML'}
+              {isTa ? 'மாதிரி' : 'Model'}
             </span>
             {isModelLoaded && (
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -171,10 +171,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="text-[11px] font-bold text-slate-900 leading-tight truncate max-w-[85px]">
                 {profile.name.split(' ')[0]}
               </div>
-              <div className="flex items-center gap-1 text-[9px] text-emerald-600 font-bold font-mono">
-                <CreditCard className="w-2.5 h-2.5" />
-                <span>{profile.singaraCardBalance || '₹340'}</span>
-              </div>
+              <div className="text-[9px] text-slate-500 font-semibold">{isTa ? 'அமைப்புகள்' : 'Settings'}</div>
             </div>
           </button>
         </div>

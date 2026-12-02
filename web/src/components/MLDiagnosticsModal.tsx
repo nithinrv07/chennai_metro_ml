@@ -1,342 +1,158 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { 
-  X, Cpu, Activity, Database, CheckCircle2, AlertTriangle, 
-  Sparkles, RefreshCw, BarChart2, Zap, Layers, MapPin, Clock
-} from 'lucide-react';
-import { fetchMLHealth, fetchMLPredict, MLHealthResponse, MLPredictResponse } from '../utils/mlApi';
+import React, { useMemo, useState } from 'react';
+import { X, Cpu, RefreshCw, Database, Info } from 'lucide-react';
+import { MLHealthResponse, retrainModel } from '../utils/mlApi';
+import { RouteStop } from '../types';
 import { ALL_METRO_STATIONS } from '../data/transitData';
+import { DAY_NAMES, formatClock, isPeakTime } from '../utils/network';
+import { forecast, getModelMetrics, getModelSource, getSnapshotTime } from '../utils/crowdModel';
 
 interface MLDiagnosticsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  currentStationName: string;
+  currentStop: RouteStop;
+  health: MLHealthResponse | null;
+  onModelUpdated: () => Promise<void> | void;
 }
 
-export const MLDiagnosticsModal: React.FC<MLDiagnosticsModalProps> = ({
-  isOpen,
-  onClose,
-  currentStationName,
-}) => {
-  const [health, setHealth] = useState<MLHealthResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [retraining, setRetraining] = useState<boolean>(false);
-  const [retrainSuccess, setRetrainSuccess] = useState<boolean>(false);
+const pct = (v: unknown) => (typeof v === 'number' ? `${(v * 100).toFixed(1)}%` : '—');
 
-  // Live Playground Test State
-  const [testStation, setTestStation] = useState<string>(currentStationName || 'Guindy Metro Station');
-  const [testHour, setTestHour] = useState<number>(9);
-  const [testIsWeekend, setTestIsWeekend] = useState<boolean>(false);
-  const [testIsPeak, setTestIsPeak] = useState<boolean>(true);
-  const [testPrediction, setTestPrediction] = useState<MLPredictResponse | null>(null);
-  const [predicting, setPredicting] = useState<boolean>(false);
+export const MLDiagnosticsModal: React.FC<MLDiagnosticsModalProps> = ({ isOpen, onClose, currentStop, health, onModelUpdated }) => {
+  const [stationId, setStationId] = useState(currentStop.id);
+  const [day, setDay] = useState(2);
+  const [minute, setMinute] = useState(9 * 60 + 30);
+  const [retraining, setRetraining] = useState(false);
+  const [retrainMsg, setRetrainMsg] = useState('');
 
-  useEffect(() => {
-    if (!isOpen) return;
-    loadHealth();
-    runInference(testStation, testHour, testIsWeekend, testIsPeak);
-  }, [isOpen]);
-
-  const loadHealth = async () => {
-    setLoading(true);
-    const data = await fetchMLHealth();
-    setHealth(data);
-    setLoading(false);
+  const live = getModelSource() === 'live' && health;
+  const m = getModelMetrics() ?? {};
+  const metrics = {
+    accuracy: live ? health.accuracy_score : (m.accuracy_score as number),
+    f1: live ? health.macro_f1_score : (m.macro_f1_score as number),
+    logLoss: live ? health.log_loss : (m.log_loss as number),
+    peakAcc: live ? health.peak_rule_accuracy : (m.peak_rule_accuracy as number),
+    peakF1: live ? health.peak_rule_macro_f1 : (m.peak_rule_macro_f1 as number),
+    baseAcc: live ? health.baseline_accuracy : (m.baseline_accuracy as number),
+    baseF1: live ? health.baseline_macro_f1 : (m.baseline_macro_f1 as number),
+    train: live ? health.total_training_samples : (m.total_training_samples as number),
+    test: live ? health.total_testing_samples : (m.total_testing_samples as number),
+    trainWindow: live ? health.train_window : (m.train_window as string),
+    testWindow: live ? health.test_window : (m.test_window as string),
+    feedback: live ? health.feedback_samples_used ?? 0 : (m.feedback_samples_used as number) ?? 0,
   };
 
-  const runInference = async (station: string, hour: number, weekend: boolean, peak: boolean) => {
-    setPredicting(true);
-    const res = await fetchMLPredict(station, hour, weekend, peak);
-    setTestPrediction(res);
-    setPredicting(false);
-  };
+  const f = useMemo(() => forecast(stationId, day, minute), [stationId, day, minute]);
+  if (!isOpen) return null;
 
   const handleRetrain = async () => {
     setRetraining(true);
-    try {
-      const res = await fetch('/api/ml/retrain', { method: 'POST' });
-      if (res.ok) {
-        setRetrainSuccess(true);
-        await loadHealth();
-        setTimeout(() => setRetrainSuccess(false), 4000);
-      }
-    } catch (e) {
-      console.error('Retrain failed:', e);
-    } finally {
-      setRetraining(false);
+    setRetrainMsg('');
+    const res = await retrainModel();
+    setRetraining(false);
+    if (res?.success) {
+      setRetrainMsg('Model retrained and reloaded.');
+      await onModelUpdated();
+    } else {
+      setRetrainMsg('Retraining failed or the model service is not running.');
     }
   };
 
-  if (!isOpen) return null;
+  const rows: [string, number | undefined, number | undefined][] = [
+    ['Crowd model (Random Forest)', metrics.accuracy, metrics.f1],
+    ['Peak-hour rule (High in peak, else Low)', metrics.peakAcc, metrics.peakF1],
+    ['Always predict the most common class', metrics.baseAcc, metrics.baseF1],
+  ];
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 15 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          transition={{ duration: 0.2 }}
-          className="bg-white border border-slate-200 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl my-8"
-        >
-          {/* Header */}
-          <div className="bg-gradient-to-r from-slate-900 via-[#004b85] to-[#0066B2] p-6 text-white relative">
-            <button
-              onClick={onClose}
-              className="absolute top-5 right-5 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer"
-            >
-              <X className="w-5 h-5" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto" role="dialog" aria-modal="true" aria-label="About the crowd model">
+      <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-2xl shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-blue-50 text-[#0066B2]"><Cpu className="w-5 h-5" /></div>
+            <div>
+              <h2 className="text-lg font-black text-slate-900">About the crowd model</h2>
+              <p className="text-xs text-slate-500">
+                {live ? 'Live model API' : `Offline copy bundled with the app${getSnapshotTime() ? ` (generated ${getSnapshotTime()!.slice(0, 10)})` : ''}`}
+              </p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-xl hover:bg-slate-100 cursor-pointer"><X className="w-5 h-5" /></button>
+        </div>
+
+        <div className="p-5 space-y-6">
+          <section className="space-y-2">
+            <h3 className="text-sm font-black text-slate-900">How well it predicts (held-out test days)</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead><tr className="text-left text-[10px] uppercase text-slate-400"><th className="py-1.5">Method</th><th className="py-1.5">Accuracy</th><th className="py-1.5">Macro F1</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rows.map(([name, acc, f1], i) => (
+                    <tr key={name} className={i === 0 ? 'font-bold text-slate-900' : 'text-slate-600'}>
+                      <td className="py-2 pr-2">{name}</td><td className="py-2 font-mono">{pct(acc)}</td><td className="py-2 font-mono">{typeof f1 === "number" ? f1.toFixed(3) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Trained on {metrics.train?.toLocaleString() ?? '—'} samples ({metrics.trainWindow}), tested on {metrics.test?.toLocaleString() ?? '—'} later samples ({metrics.testWindow}).
+              Log loss {typeof metrics.logLoss === 'number' ? metrics.logLoss.toFixed(3) : '—'}. Commuter reports used: {metrics.feedback}.
+              Macro F1 matters most here because most time slots are quiet.
+            </p>
+          </section>
+
+          <section className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex gap-2">
+            <Info className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              The training data is <strong>synthetic</strong>: generated from station type (residential, business district, hub, leisure), time of day and day of week
+              to mimic commuter patterns. CMRL does not publish per-station, per-slot ridership. Treat the crowd levels as informed estimates, not measurements.
+              Train times and fares are real (official CMRL timetable rules and fare chart).
+            </span>
+          </section>
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-black text-slate-900">Try it</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <select value={stationId} onChange={e => setStationId(e.target.value)} aria-label="Station"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-xs">
+                {ALL_METRO_STATIONS.map(s => <option key={s.id} value={s.id}>{s.short}</option>)}
+              </select>
+              <select value={day} onChange={e => setDay(Number(e.target.value))} aria-label="Day"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-xs">
+                {DAY_NAMES.map((d, i) => <option key={d} value={i}>{d}</option>)}
+              </select>
+              <input type="time" value={formatClock(minute)} min="05:00" max="22:59" step={300} aria-label="Time"
+                onChange={e => { const [h, mm] = e.target.value.split(':').map(Number); if (!Number.isNaN(h)) setMinute(h * 60 + (mm || 0)); }}
+                className="bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-xs" />
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+              <div className="text-sm font-black text-slate-900">
+                {f.level} <span className="text-slate-500 font-semibold">· ~{f.loadPct}% platform load{isPeakTime(day, minute) ? ' · peak service' : ''}</span>
+              </div>
+              {(['Low', 'Moderate', 'High'] as const).map(k => (
+                <div key={k} className="flex items-center gap-2 text-xs">
+                  <span className="w-16 text-slate-600">{k}</span>
+                  <div className="flex-1 h-2 bg-white rounded-full overflow-hidden border border-slate-200">
+                    <div className={`h-full ${k === 'Low' ? 'bg-emerald-500' : k === 'Moderate' ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${f.probabilities[k] * 100}%` }} />
+                  </div>
+                  <span className="w-10 text-right font-mono">{Math.round(f.probabilities[k] * 100)}%</span>
+                </div>
+              ))}
+              <p className="text-[10px] text-slate-400">Inputs: station, station type and size, time of day, day of week, weekend. The app never sends a "peak" flag; peak is derived from the time.</p>
+            </div>
+          </section>
+
+          <section className="flex items-center justify-between gap-3 flex-wrap">
+            <span className="text-[11px] text-slate-500 flex items-center gap-1"><Database className="w-3.5 h-3.5" />
+              {live ? 'Retraining adds commuter trip reports to the training data.' : 'Retraining needs the Python model service (python ml_service.py).'}
+            </span>
+            <button type="button" onClick={handleRetrain} disabled={!live || retraining}
+              className="px-4 py-2 rounded-xl bg-[#0066B2] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer">
+              <RefreshCw className={`w-3.5 h-3.5 ${retraining ? 'animate-spin' : ''}`} />{retraining ? 'Retraining…' : 'Retrain model'}
             </button>
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-white/15 rounded-2xl backdrop-blur-xs border border-white/20">
-                <Cpu className="w-6 h-6 text-cyan-300" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className={`text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full border ${
-                    health?.model_loaded
-                      ? 'bg-cyan-400/20 text-cyan-200 border-cyan-300/30'
-                      : 'bg-amber-400/20 text-amber-200 border-amber-300/30'
-                  }`}>
-                    {health?.model_loaded ? 'Active ML Pipeline' : 'ML Service Offline (Gateway Fallback)'}
-                  </span>
-                  <span className={`w-2 h-2 rounded-full ${health?.model_loaded ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'}`} />
-                </div>
-                <h2 className="text-xl sm:text-2xl font-black tracking-tight mt-1">
-                  CMRL Scikit-Learn Transit Engine
-                </h2>
-                <p className="text-xs text-blue-100 font-medium mt-0.5">
-                  Real-time Random Forest ensemble powering crowd estimation & coach clearance
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-            {/* Model Architecture & Telemetry Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Model Architecture</span>
-                <span className="text-sm font-black text-slate-900 font-mono mt-0.5 block">
-                  {health?.model_type || 'RandomForest'}
-                </span>
-                <span className="text-[10px] text-slate-500">100 Trees Ensemble</span>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200">
-                <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider block">Validation Accuracy</span>
-                <span className="text-sm font-black text-emerald-700 font-mono mt-0.5 block">
-                  {health?.accuracy_score ? `${(health.accuracy_score * 100).toFixed(1)}%` : '89.3%'}
-                </span>
-                <span className="text-[10px] text-emerald-600">Stratified 80/20 Split</span>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200">
-                <span className="text-[10px] text-[#0066B2] font-bold uppercase tracking-wider block">Training Dataset</span>
-                <span className="text-sm font-black text-[#0066B2] font-mono mt-0.5 block">
-                  {health?.total_training_samples?.toLocaleString() || '19,440'}
-                </span>
-                <span className="text-[10px] text-blue-600">Hourly Telemetry Rows</span>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-purple-50/70 border border-purple-200">
-                <span className="text-[10px] text-purple-700 font-bold uppercase tracking-wider block">Supported Stations</span>
-                <span className="text-sm font-black text-purple-700 font-mono mt-0.5 block">
-                  {health?.supported_stations_count || 36} Hubs
-                </span>
-                <span className="text-[10px] text-purple-600">One-Hot Encoded</span>
-              </div>
-            </div>
-
-            {/* Input Feature Pipeline Details */}
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-[#0066B2]" />
-                  <span className="text-xs font-black text-slate-900 uppercase tracking-wide">
-                    Inference Feature Vector
-                  </span>
-                </div>
-                <span className="text-[10px] font-mono text-slate-500 bg-white px-2 py-0.5 rounded-md border border-slate-200">
-                  Pipeline: ColumnTransformer + OneHotEncoder
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
-                <div className="p-2 bg-white rounded-xl border border-slate-200 text-slate-700">
-                  <span className="text-[9px] text-slate-400 block uppercase">Feature 1</span>
-                  <span className="font-bold">Hour (5-23)</span>
-                </div>
-                <div className="p-2 bg-white rounded-xl border border-slate-200 text-slate-700">
-                  <span className="text-[9px] text-slate-400 block uppercase">Feature 2</span>
-                  <span className="font-bold">Is_Weekend (0/1)</span>
-                </div>
-                <div className="p-2 bg-white rounded-xl border border-slate-200 text-slate-700">
-                  <span className="text-[9px] text-slate-400 block uppercase">Feature 3</span>
-                  <span className="font-bold">Is_Peak_Hour (0/1)</span>
-                </div>
-                <div className="p-2 bg-white rounded-xl border border-slate-200 text-slate-700">
-                  <span className="text-[9px] text-slate-400 block uppercase">Feature 4</span>
-                  <span className="font-bold">Station_Name</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Interactive Model Playground */}
-            <div className="border border-slate-200 rounded-2xl p-4 bg-white">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#0066B2]" />
-                  <span className="text-xs font-black text-slate-900 uppercase tracking-wide">
-                    Live Model Inference Playground
-                  </span>
-                </div>
-                <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  Sub-5ms Latency
-                </span>
-              </div>
-
-              {/* Controls */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Station</label>
-                  <select
-                    value={testStation}
-                    onChange={(e) => {
-                      setTestStation(e.target.value);
-                      runInference(e.target.value, testHour, testIsWeekend, testIsPeak);
-                    }}
-                    className="w-full text-xs font-bold p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-800"
-                  >
-                    {ALL_METRO_STATIONS.map(s => (
-                      <option key={s.id} value={s.name}>{s.name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
-                    Hour: {testHour}:00 ({testHour >= 12 ? 'PM' : 'AM'})
-                  </label>
-                  <input
-                    type="range"
-                    min="5"
-                    max="23"
-                    value={testHour}
-                    onChange={(e) => {
-                      const h = Number(e.target.value);
-                      setTestHour(h);
-                      const isPeak = (h >= 8 && h <= 11) || (h >= 17 && h <= 20);
-                      setTestIsPeak(isPeak);
-                      runInference(testStation, h, testIsWeekend, isPeak);
-                    }}
-                    className="w-full accent-[#0066B2] mt-2 cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              {/* Toggle Switches */}
-              <div className="flex items-center gap-3 mb-4 text-xs font-bold">
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={testIsWeekend}
-                    onChange={(e) => {
-                      setTestIsWeekend(e.target.checked);
-                      runInference(testStation, testHour, e.target.checked, testIsPeak);
-                    }}
-                    className="rounded text-[#0066B2] accent-[#0066B2]"
-                  />
-                  <span>Weekend Schedule</span>
-                </label>
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={testIsPeak}
-                    onChange={(e) => {
-                      setTestIsPeak(e.target.checked);
-                      runInference(testStation, testHour, testIsWeekend, e.target.checked);
-                    }}
-                    className="rounded text-[#0066B2] accent-[#0066B2]"
-                  />
-                  <span>Peak Rush Multiplier</span>
-                </label>
-              </div>
-
-              {/* Prediction Results Display */}
-              {testPrediction && (
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">ML Classification</span>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <span className={`text-base font-black px-2.5 py-0.5 rounded-lg text-white ${
-                          testPrediction.predicted_crowd_class === 'Red' ? 'bg-rose-600' :
-                          testPrediction.predicted_crowd_class === 'Yellow' ? 'bg-amber-500' : 'bg-emerald-600'
-                        }`}>
-                          {testPrediction.predicted_crowd_class} ({testPrediction.crowd_level})
-                        </span>
-                        <span className="text-xs text-slate-500 font-mono">
-                          Confidence: {testPrediction.confidence_score}%
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Boarding Odds</span>
-                      <span className="text-lg font-black text-[#0066B2] font-mono">
-                        {testPrediction.boarding_probability}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Probability distribution bars */}
-                  <div className="space-y-1.5 pt-2 border-t border-slate-200">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Class Probabilities</span>
-                    <div className="grid grid-cols-3 gap-2 text-xs font-mono">
-                      <div className="bg-emerald-50 text-emerald-800 p-2 rounded-xl border border-emerald-200">
-                        <span className="block text-[9px] uppercase font-bold text-emerald-600">Green (Low)</span>
-                        <span className="text-sm font-black">{Math.round((testPrediction.probabilities?.Green || 0) * 100)}%</span>
-                      </div>
-                      <div className="bg-amber-50 text-amber-800 p-2 rounded-xl border border-amber-200">
-                        <span className="block text-[9px] uppercase font-bold text-amber-600">Yellow (Mid)</span>
-                        <span className="text-sm font-black">{Math.round((testPrediction.probabilities?.Yellow || 0) * 100)}%</span>
-                      </div>
-                      <div className="bg-rose-50 text-rose-800 p-2 rounded-xl border border-rose-200">
-                        <span className="block text-[9px] uppercase font-bold text-rose-600">Red (Surge)</span>
-                        <span className="text-sm font-black">{Math.round((testPrediction.probabilities?.Red || 0) * 100)}%</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Retrain Action Button */}
-            <div className="flex items-center justify-between p-4 bg-blue-50/60 rounded-2xl border border-blue-100">
-              <div>
-                <span className="text-xs font-black text-slate-900 block">Active Learning Pipeline</span>
-                <span className="text-[11px] text-slate-500">
-                  Continuous model adaptation from real commuter trip feedback telemetry
-                </span>
-              </div>
-              <button
-                onClick={handleRetrain}
-                disabled={retraining}
-                className="flex items-center gap-2 px-4 py-2 bg-[#0066B2] hover:bg-[#004b85] text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${retraining ? 'animate-spin' : ''}`} />
-                <span>{retraining ? 'Retraining Model...' : 'Retrain Pipeline'}</span>
-              </button>
-            </div>
-            {retrainSuccess && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-800 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Model successfully retrained and hot-reloaded into memory!</span>
-              </div>
-            )}
-          </div>
-        </motion.div>
+          </section>
+          {retrainMsg && <p className="text-xs font-semibold text-slate-700">{retrainMsg}</p>}
+        </div>
       </div>
-    </AnimatePresence>
+    </div>
   );
 };

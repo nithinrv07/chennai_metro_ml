@@ -1,211 +1,107 @@
 /**
- * Chennai Metro ML API Client
- * Provides typed methods to interact with the Scikit-Learn ML backend via Express Gateway
+ * Client for the Python crowd-model API (proxied by server.ts in development).
+ * Crowd predictions themselves are read through crowdModel.ts.
  */
-
-import { BusTransit, DayPattern } from '../types';
 
 export interface MLHealthResponse {
   status: string;
-  service: string;
   model_loaded: boolean;
   model_type: string;
+  dataset?: string;
+  trained_at?: string;
   accuracy_score: number;
+  macro_f1_score: number;
+  log_loss?: number;
+  baseline_accuracy: number;
+  baseline_macro_f1: number;
+  peak_rule_accuracy?: number;
+  peak_rule_macro_f1?: number;
+  validation_strategy?: string;
+  train_window?: string;
+  test_window?: string;
   classes: string[];
   total_training_samples: number;
+  total_testing_samples?: number;
+  feedback_logs_recorded?: number;
+  feedback_samples_used?: number;
   supported_stations_count: number;
   timestamp: string;
 }
 
 export interface MLPredictResponse {
+  station_id: string;
   station_name: string;
-  hour: number;
-  is_peak_hour: number;
-  is_weekend: number;
-  predicted_crowd_class: 'Green' | 'Yellow' | 'Red';
-  crowd_level: 'Low' | 'Moderate' | 'High' | 'Very High';
-  probabilities: {
-    Green: number;
-    Yellow: number;
-    Red: number;
-  };
-  confidence_score: number;
-  crowd_density_pct: number;
-  boarding_probability: number;
-  seats_available: number;
-  coach_breakdown: {
-    front: number;
-    middle: number;
-    rear: number;
-  };
-  recommendations: string[];
-  model_engine: string;
-}
-
-export interface MLPredictTrainsResponse {
-  station_name: string;
-  destination?: string;
+  day_of_week: string;
   hour: number;
   minute: number;
-  day_of_week: string;
-  ml_confidence: number;
-  base_crowd_level: string;
-  base_density_pct: number;
-  trains: BusTransit[];
-  service_status?: string;
+  is_peak_hour: boolean;
+  service_status: 'Open' | 'Closed';
   message?: string;
-  detail?: string;
-}
-
-export interface MLCrowdDNAResponse {
-  station_name: string;
-  day: string;
-  shortDay: string;
-  avgCrowd: number;
-  peakWindow: string;
-  bestWindow: string;
-  dataPoints: DayPattern['dataPoints'];
+  crowd_level?: 'Low' | 'Moderate' | 'High';
+  probabilities?: { Low: number; Moderate: number; High: number };
+  confidence_pct?: number;
+  expected_platform_load_pct?: number;
 }
 
 export interface MLFeedbackPayload {
   tripId?: string;
-  busRoute?: string;
-  station_name?: string;
-  stationName?: string;
+  trainId?: string;
+  station_name: string;
   predictedProbability?: number;
-  actualCrowd?: string;
-  boardingSucceeded?: boolean;
+  actualCrowd: 'Low' | 'Moderate' | 'High' | 'Very High';
+  boardingSucceeded: boolean;
   userWaitMinutes?: number;
-  seatSecured?: boolean;
+  seatSecured: boolean;
   comment?: string;
-  timestamp?: string;
+  /** Local Chennai date-time of the trip, e.g. 2026-12-02T09:30:00 */
+  tripLocalTime?: string;
 }
 
 export interface MLFeedbackResponse {
   success: boolean;
   message?: string;
-  error?: string;
   feedback_id?: string;
-  modelStats?: {
-    totalFeedbackTrained?: number;
-    feedbackSamples?: number;
-    modelAccuracy?: number;
-    activeLearningWeightsUpdated: boolean;
-    xpAwarded?: number;
-    attributedStation?: string;
-  };
+  attributedStation?: string;
+  feedbackStored?: number;
 }
 
+async function getJson<T>(url: string, init?: RequestInit, timeoutMs = 5000): Promise<T | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** null when the API is not reachable (e.g. static deployment without the Python service). */
 export async function fetchMLHealth(): Promise<MLHealthResponse | null> {
-  try {
-    const res = await fetch('/api/ml/health');
-    if (!res.ok) return null;
-    return await res.json();
-  } catch (err) {
-    console.warn('Could not fetch ML health:', err);
-    return null;
-  }
+  const data = await getJson<MLHealthResponse>('/api/ml/health');
+  return data && data.model_loaded ? data : null;
 }
 
-export async function fetchMLPredict(
-  stationName: string,
-  hour: number,
-  isWeekend: boolean,
-  isPeak: boolean
-): Promise<MLPredictResponse | null> {
-  try {
-    const res = await fetch('/api/ml/predict', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        station_name: stationName,
-        hour,
-        is_weekend: isWeekend ? 1 : 0,
-        is_peak_hour: isPeak ? 1 : 0,
-      }),
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch (err) {
-    console.warn('Could not fetch ML crowd prediction:', err);
-    return null;
-  }
+export async function fetchMLPredict(stationName: string, hour: number, minute: number,
+  dayOfWeek: string): Promise<MLPredictResponse | null> {
+  return getJson<MLPredictResponse>('/api/ml/predict', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ station_name: stationName, hour, minute, day_of_week: dayOfWeek }),
+  });
 }
 
-export async function fetchMLTrains(
-  stationName: string,
-  destination: string,
-  hour: number,
-  minute: number,
-  dayOfWeek: string,
-  isWeekend: boolean,
-  isPeak: boolean
-): Promise<MLPredictTrainsResponse | null> {
-  try {
-    const res = await fetch('/api/ml/predict-trains', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        station_name: stationName,
-        destination,
-        hour,
-        minute,
-        day_of_week: dayOfWeek,
-        is_weekend: isWeekend ? 1 : 0,
-        is_peak_hour: isPeak ? 1 : 0,
-      }),
-    });
-    if (!res.ok) {
-      // An unavailable API (including a static Vercel 404) is not a metro closure.
-      if (res.status !== 400) return null;
-      const errJson = await res.json().catch(() => ({}));
-      return {
-        station_name: stationName,
-        destination,
-        hour,
-        minute,
-        day_of_week: dayOfWeek,
-        ml_confidence: 0,
-        base_crowd_level: 'Invalid Station',
-        base_density_pct: 0,
-        trains: [],
-        service_status: 'Invalid Station',
-        message: errJson.detail || errJson.error || `HTTP ${res.status}`
-      };
-    }
-    return await res.json();
-  } catch (err) {
-    console.warn('Could not fetch ML train predictions:', err);
-    return null;
-  }
-}
-
-export async function fetchMLCrowdDNA(
-  stationName: string,
-  dayName: string
-): Promise<MLCrowdDNAResponse | null> {
-  try {
-    const res = await fetch(
-      `/api/ml/crowd-dna?station_name=${encodeURIComponent(stationName)}&day_name=${encodeURIComponent(dayName)}`
-    );
-    if (!res.ok) return null;
-    return await res.json();
-  } catch (err) {
-    console.warn('Could not fetch ML Crowd DNA:', err);
-    return null;
-  }
-}
-
-export async function submitTripFeedback(payload: MLFeedbackPayload): Promise<MLFeedbackResponse> {
-  const res = await fetch('/api/trip/submit-feedback', {
+/** Store a trip report. Returns null when the API is not available. */
+export async function submitTripFeedback(payload: MLFeedbackPayload): Promise<MLFeedbackResponse | null> {
+  return getJson<MLFeedbackResponse>('/api/ml/feedback', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.success === false) {
-    const errorMsg = data.error || data.detail || `Feedback submission failed (${res.status})`;
-    throw new Error(errorMsg);
-  }
-  return data;
+}
+
+export async function retrainModel(): Promise<{ success: boolean; model_metadata?: Record<string, unknown> } | null> {
+  return getJson('/api/ml/retrain', { method: 'POST' }, 120000);
 }

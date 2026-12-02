@@ -9,7 +9,6 @@ import { TimeMode, DayOfWeek, TIME_PRESETS, formatTime12h } from '../utils/timeM
 
 interface TimeControllerModalProps {
   currentMode: TimeMode;
-  currentDate: Date;
   dayName: DayOfWeek;
   hours: number;
   minutes: number;
@@ -23,7 +22,6 @@ interface TimeControllerModalProps {
 
 export const TimeControllerModal: React.FC<TimeControllerModalProps> = ({
   currentMode,
-  currentDate,
   dayName,
   hours,
   minutes,
@@ -68,7 +66,7 @@ export const TimeControllerModal: React.FC<TimeControllerModalProps> = ({
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="bg-white border border-slate-200/90 w-full max-w-lg rounded-3xl p-6 sm:p-7 shadow-2xl relative overflow-hidden"
+        className="bg-white border border-slate-200/90 w-full max-w-lg rounded-3xl p-6 sm:p-7 shadow-2xl relative max-h-[90vh] overflow-y-auto"
       >
         {/* Close Button */}
         <button
@@ -86,7 +84,7 @@ export const TimeControllerModal: React.FC<TimeControllerModalProps> = ({
           </div>
           <div>
             <span className="text-[10px] text-[#0066B2] font-bold uppercase tracking-widest block">
-              CMRL Temporal Simulator
+              Plan for a time
             </span>
             <h2 className="text-xl font-black text-slate-900 tracking-tight font-heading">
               Metro Time & Rush Controls

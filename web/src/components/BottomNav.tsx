@@ -71,7 +71,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             >
               <div className="relative">
                 <Icon className={`w-5 h-5 transition-transform ${isActive ? 'scale-110 stroke-[2.5]' : 'stroke-[1.75]'}`} />
-                {tab.badge && tab.badge > 0 && (
+                {(tab.badge ?? 0) > 0 && (
                   <span className="absolute -top-1 -right-2 w-4 h-4 bg-emerald-500 text-white font-black text-[9px] rounded-full flex items-center justify-center shadow-xs animate-pulse">
                     {tab.badge}
                   </span>

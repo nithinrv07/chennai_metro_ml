@@ -1,351 +1,178 @@
-# AI-Powered Predictive Crowd Management for Chennai Metro
+# Chennai Metro: Crowd-Aware Journey Planner
 
-[![Vite](https://img.shields.io/badge/Vite-6.x-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
-[![React](https://img.shields.io/badge/React-19.x-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Scikit-Learn](https://img.shields.io/badge/scikit--learn-1.4+-F7931E?logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.9-F7931E?logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-v4-38B2AC?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
-[![D3.js](https://img.shields.io/badge/D3.js-v7-F9A03C?logo=d3.js&logoColor=white)](https://d3js.org/)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
----
+## 1. Overview
 
-## 1. Project Overview
+A commuter app for Chennai Metro Rail (CMRL) that answers one question:
 
-**Chennai Metro AI** is an intelligent, real-time predictive crowd management and commuter guidance system engineered for the Chennai Metro Rail Limited (CMRL) network. Operating across both major corridors—**Blue Line (Corridor 1: Wimco Nagar Depot ↔ Airport)** and **Green Line (Corridor 2: Puratchi Thalaivar Dr. M.G.R Central ↔ St. Thomas Mount)**—the platform simplifies the transit experience around one central commuter decision:
+> **"Which train should I take?"**
 
-> **"Which journey should I take right now?"**
+For any start station, destination, day and time it lists the next trains on the real timetable, with:
 
-By synthesizing historical passenger count data, time-of-day rush patterns, weather conditions, city events, and live platform queue telemetry, the system forecasts crowding 10–30 minutes in advance. It offers commuters a comparative 3-way choice (**Fastest**, **Least Crowded**, and **Fewest Transfers**), visualizes spatial **4-coach rake density**, recommends **optimal platform car staging**, and equips transit operators with real-time ML diagnostics and on-demand model retraining.
+- departure and arrival times, total duration and changes
+- the official fare (token and Singara Chennai card / QR, 20% off)
+- predicted crowding and the chance of boarding the first train that comes
+- which coach to stand at
 
----
+It covers both lines and all **41 stations**:
 
-## 2. Problem Statement
+- **Blue Line**: Wimco Nagar Depot ↔ Airport
+- **Green Line**: Puratchi Thalaivar Dr. M.G.R. Central ↔ St. Thomas Mount
 
-Metro rail transit networks in rapidly growing metropolitan areas face severe operational challenges during morning and evening rush hours:
+The app is available in **English and Tamil**.
 
-- **Peak-Hour Overcrowding & Delays**: Commercial hubs like Anna Salai, Guindy, Chennai Central, and Alandur experience extreme platform crushes, leading to extended dwell times, missed trains, and safety risks.
-- **Uneven Spatial Coach Distribution**: Passengers uniformly congregate near entry escalators, causing severe middle-coach congestion (85%–99% load in Coaches 2 & 3) while front and rear coaches remain significantly underutilized (30%–45% load).
-- **Lack of Commuter Visibility**: Passengers arrive at platforms with zero visibility into arriving train occupancy or seating likelihood, preventing proactive route or schedule adjustments.
-- **Static Operations**: Traditional fixed timetables fail to respond dynamically to localized surges triggered by weather shifts, rail interchanges, or stadium events (e.g., IPL matches at Chepauk).
+## 2. What is real and what is estimated
 
----
+| Shown in the app | Source |
+|---|---|
+| Stations, line order, interchanges (Central, Alandur) | CMRL network |
+| Fares | Official CMRL fare chart, parsed from `data/raw/Fare-chart-for-all-stns.pdf` |
+| First/last trains and headways (including the weekday-peak Washermanpet–Alandur short loop and the Central–Airport inter-corridor service) | Official CMRL timetable PDF in `data/raw/` |
+| Peak hours | Derived from the time of day (weekday 08:00–11:00 and 17:00–20:00); never sent by the client |
+| **Platform crowd level** (Low / Moderate / High) | **ML model trained on synthetic data** (see §4) |
+| Train load, coach loads, free seats, boarding chance | Documented heuristic on top of the ML forecast (see §5) |
 
-## 3. Objectives
+CMRL does not publish per-station, per-30-minute ridership. Because of that, the crowd model is trained on a **synthetic** dataset with commuter-like patterns, and the app says so wherever crowd numbers appear. No GPS, live train positions or live passenger counts are used.
 
-- **Predict Crowd Density in Advance**: Forecast station platform and train crowd levels (Low, Moderate, High) 10–30 minutes prior to train arrival.
-- **Spatial Coach-Level Load Estimation**: Model and display individual coach density across 4-car Alstom rakes (Coach 1 Women's Car, Coaches 2 & 3 Middle Vestibules, Coach 4 Rear Car).
-- **Personalized 3-Way Journey Comparison**: Automatically compute and contrast:
-  1. **Fastest Route** (minimal travel duration)
-  2. **Least Crowded** (maximum open seats and boarding certainty)
-  3. **Fewest Transfers** (direct line or seamless cross-platform interchange)
-- **Active Platform Staging Guidance**: Direct commuters to specific coach markers (e.g., *"Stand at Coach 4 for 27% higher boarding clearance"*).
-- **Commuter-First Accessibility & Bilingual Delivery**: Provide seamless English and Tamil (`தமிழ்`) support with accessible text labels beyond color coding.
-- **Operator Decision Support**: Furnish CMRL station controllers with real-time ML metrics, baseline comparisons, temporal validation curves, and feedback retraining loops.
+## 3. Features
 
----
+- **Plan**:
+  - trip options, each tagged *Fastest*, *Least crowded* and/or *Fewest changes* (one card per train, never duplicated)
+  - a "How is this estimated?" breakdown for every train
+  - a network crowding chart
+  - a departure board for both directions
+- **Map**:
+  - schematic map of both lines with the recommended route highlighted
+  - stops, fare and duration identical to the Plan tab
+  - crowding overlay
+  - per-station departures
+  - labels are spaced so they never overlap on phones
+- **My Trip**:
+  - the recommended train, with the rule behind it ("arrives first, unless a train ≥15 points emptier arrives ≤8 min later")
+  - step-by-step directions
+  - coach loads
+  - comparison table
+  - quick questions answered from the plan
+  - optional Gemini answers to free-text questions, grounded only in the trip plan (requires `GEMINI_API_KEY`)
+- **Crowd Trends**:
+  - the day curve for any station, with busiest and quietest windows
+  - a week heatmap; tap a slot to plan at that time
+- **Trip reports**: after a trip, commuters can report how crowded it was. Reports are stored and used the next time the model is retrained.
+- **Validation**:
+  - same origin and destination is rejected
+  - unknown stations are rejected
+  - outside service hours (05:00–23:00) the app shows a "closed" state
+  - only trains heading towards the destination are offered
+- **Works without the Python service**: the model's predictions for every station × day × 30-minute slot are bundled with the web app (`web/src/data/crowdSnapshot.json`). The app uses them automatically, and labels them "offline copy", when the API is unreachable (e.g. a static Vercel deployment).
 
-## 4. Features
+## 4. Crowd model
 
-- **Hero Journey Planner**: Prominent From, To, Departure Time, and one-click station swap (`🔄`) with optional, non-blocking onboarding.
-- **Boarding Probability Engine**: Calibrated posterior probability percentages (e.g., `94% Certainty`) computing odds of boarding arriving trains without platform crush.
-- **4-Coach Spatial Density Distribution**: Visual load indicators for every car of the approaching rake with designated women's coach safety data.
-- **Data Transparency Ribbon**: Clear indicators showing data origin: 🟢 **Live Telemetry**, 🟣 **ML Predicted**, 🟠 **Demo Mode**, or ⚪ **Service Closed** (23:00 – 05:00), with live relative update timestamps (`Updated 5s ago`).
-- **Interactive D3.js Network Map**: Multi-line SVG map of Chennai Metro Blue & Green Lines with pan/zoom, interchange indicators, and clickable station diagnostics.
-- **Crowd DNA Heatmaps**: Hourly and day-of-week passenger load patterns identifying optimal travel windows (e.g., *"Take 09:15 AM train to avoid peak rush"*).
-- **Fare Calculator & Singara NCMC Integration**: Automatic calculation of standard token fares alongside **Singara Chennai Card 20% discount fares** (e.g., ₹32 vs ₹40).
-- **Commuter-First Navigation**: Streamlined tabs: **Plan (திட்டமிடு)**, **Map (வரைபடம்)**, **My Trip (எனது பயணம்)**, and **Crowd Trends (நெரிசல் போக்கு)**.
-- **Decoupled Admin ML Operations**: Dedicated administration view for confusion matrix evaluation, baseline accuracy comparison, and on-demand model retraining.
-- **Comprehensive Failure Handling**: Elegant loading skeletons, stale-data warnings (>60s), invalid station detection, and metro closed hours state.
+- **Data**: `generate_training_data.py` produces 8 weeks × 41 stations × 36 half-hour slots = **82,656 rows**:
+  - Each station has a type (residential, business district, hub, leisure) and a size.
+  - Load follows morning and evening rush curves that depend on station type and day of week, plus noise.
+  - The label is `Crowd_Level`: Low (<40%), Moderate (40–70%) or High (>70%).
+- **Features** (`crowd_model.py`): station, station type, station size, time of day (decimal, sin, cos), day of week, weekend flag.
+- **Model**: `CalibratedClassifierCV(RandomForestClassifier(n_estimators=60, max_depth=12), method="sigmoid", cv=3)` with balanced class weights.
+- **Validation**: a time-aware split. The model trains on the earlier dates (2026-08-03 → 09-15) and is tested on the final 20% of dates (09-16 → 09-27). Commuter reports are added to the training side only.
 
----
+| Method (held-out test days) | Accuracy | Macro F1 |
+|---|---|---|
+| **Random Forest (calibrated)** | **92.2%** | **0.856** |
+| Peak-hour rule (High in peak, else Low) | 81.3% | 0.619 |
+| Always predict the most common class | 75.5% | 0.287 |
 
-## 5. Dataset
+Log loss: 0.203. The numbers are recomputed on every training run and shown in the app's **Model** dialog.
 
-### Dataset Source & Description
-The training dataset is constructed from calibrated CMRL operational telemetry and passenger movement profiles spanning **40 canonical Chennai Metro stations** across 60 days (21,600 timestamped rows).
+These scores measure how well the model recovers the patterns of the synthetic generator. They say nothing about accuracy on real CMRL crowds; that would need real counts or a large set of commuter reports.
 
-### Dataset Schema
-| Column Name | Data Type | Description | Example Values |
-|---|---|---|---|
-| `Date` | String (Date) | Date of observation | `2026-08-15` |
-| `Time_Slot` | String (Time) | 15-minute time window | `08:30` |
-| `Station_Name` | String (Categorical)| Canonical CMRL station name | `Guindy Metro Station` |
-| `Line_Color` | String (Categorical)| Metro Line corridor | `Blue Line`, `Green Line` |
-| `Passenger_Count` | Integer | Total platform passengers | `284` |
-| `Platform_Queue` | Integer | Waiting line at screen doors | `14` |
-| `Coach_1_Occupancy` | Float (0–100%) | DMC1 Front Car (Women's Special)| `42.5` |
-| `Coach_2_Occupancy` | Float (0–100%) | TC1 Middle Car (Choke-point) | `89.0` |
-| `Coach_3_Occupancy` | Float (0–100%) | TC2 Middle Car (Choke-point) | `91.5` |
-| `Coach_4_Occupancy` | Float (0–100%) | DMC2 Rear Car (Optimal Boarding)| `34.0` |
-| `Available_Seats` | Integer | Estimated vacant seating | `28` (out of 64 per car) |
-| `Boarding_Success_Rate` | Float (0–100%)| Historical clearance percentage| `92.4` |
-| `Weather` | String (Categorical)| Weather conditions in Chennai | `Sunny`, `Rainy`, `Humid` |
-| `Event_Status` | String (Categorical)| Major city event indicator | `None`, `IPL Match Chepauk` |
-| `Is_Peak` | Integer (Binary) | 1 if peak hours, else 0 | `1` (08:00–11:00, 17:00–20:30) |
-| `Is_Weekend` | Integer (Binary) | 1 if Saturday/Sunday, else 0 | `0` |
-| `Crowd_Level` | String (Target) | Target crowd classification | `Low`, `Moderate`, `High` |
+## 5. From platform forecast to train load
 
----
+`web/src/utils/network.ts` (`estimateTrainLoad`) starts from the ML platform load and multiplies it by three factors:
 
-## 6. Technology Stack
+- **Rush direction**:
+  - ×1.15 towards the city core in the morning rush and away from it in the evening rush
+  - ×0.8 in the opposite direction
+- **Position on the run**: ×(0.55 + 0.45·min(1, stops already made / 6)), because trains that started nearby are emptier.
+- **Frequency**: ×√(headway / 7), clamped to 0.75–1.35. The 3-minute short loop spreads the crowd.
 
-### Frontend
-- **React 19 & TypeScript**: Component-driven commuter application architecture.
-- **Tailwind CSS v4**: High-performance modern utility styling with responsive glassmorphism.
-- **Motion (Framer Motion)**: Fluid micro-animations and tab transitions.
-- **D3.js (v7)**: Scalable SVG interactive metro network maps and line density charts.
-- **Lucide Icons**: Accessible iconography.
-- **Vite 6**: Lightning-fast bundler with Rollup chunk splitting (`manualChunks`).
+Then:
 
-### Backend
-- **Python 3.11**: Core runtime environment.
-- **FastAPI**: Asynchronous REST API framework with automatic OpenAPI documentation.
-- **Uvicorn**: High-throughput ASGI production server.
-- **Pydantic v2**: Strict data validation and schema serialization.
+- **Coaches**: ×[0.85, 1.1, 1.1, 0.8] (middle coaches fill first). Coach 1 is reserved for women, so coach advice picks from coaches 2–4.
+- **Free seats**: 40 seats per coach, scaled down as load rises above 0%, reaching zero at 45%.
+- **Boarding chance**: `99 / (1 + e^((load − 100)/6))`, clamped to 30–99%.
 
-### Machine Learning & Data Processing
-- **Scikit-Learn**: Model training, feature pipelines, probability calibration, and baseline evaluation.
-- **CalibratedClassifierCV**: Probability calibration via Sigmoid Platt scaling.
-- **Joblib**: High-speed model persistence and serialization.
-- **Pandas**: Temporal feature engineering and tabular manipulation.
-- **NumPy**: Matrix operations and vector math.
+Every factor that applies is listed under "How is this estimated?" in the app.
 
----
-
-## 7. System Architecture
+## 6. Architecture
 
 ```
-                       Commuter / Passenger Input
-                     (Origin, Destination, Time)
-                                 │
-                                 ▼
-                     React 19 Frontend (Vite 6)
-      ┌────────────────────────────────────────────────────────┐
-      │  • Hero Journey Planner ("Which journey should I take?")│
-      │  • 3-Way Selector: Fastest | Least Crowded | Transfers │
-      │  • Spatial 4-Coach Car Rake Distribution               │
-      │  • D3.js Network Map & Line Crowding Heatmaps          │
-      │  • English / Tamil Bilingual Translation Engine        │
-      └──────────────────────────┬─────────────────────────────┘
-                                 │ REST HTTP (JSON)
-                                 ▼
-                    FastAPI ML Gateway (Port 8000)
-      ┌────────────────────────────────────────────────────────┐
-      │  • Station Normalization & Line Validation             │
-      │  • Service Hours Check (05:00 AM – 11:00 PM)           │
-      │  • Time-Aware Temporal Feature Vectorization           │
-      └──────────────────────────┬─────────────────────────────┘
-                                 │
-                                 ▼
-                 Scikit-Learn Calibrated Pipeline
-      ┌────────────────────────────────────────────────────────┐
-      │  1. Station & Day Encoder                              │
-      │  2. RandomForestClassifier (100 Trees, Depth 12)       │
-      │  3. CalibratedClassifierCV (Sigmoid Platt Scaling)     │
-      │  4. Spatial Coach Occupancy Regressor                  │
-      │  5. DummyClassifier Baseline Evaluator                 │
-      └──────────────────────────┬─────────────────────────────┘
-                                 │
-               ┌─────────────────┴─────────────────┐
-               ▼                                   ▼
-        Crowd Level Class              Posterior Probability
-     (Low / Moderate / High)           (P_Green, P_Yellow, P_Red)
-               │                                   │
-               └─────────────────┬─────────────────┘
-                                 ▼
-                    Actionable Commuter Guidance
-                (Platform Staging, Rake Car Selection)
-                                 │
-                                 ▼
-                      User Feedback Ingestion
-            (Boarding Succeeded, Seat Secured, Actual Crowd)
-                                 │
-                                 ▼
-               Automated Model Retraining Pipeline
+data/raw/*.pdf ──► build_network_data.py ──► web/src/data/network.json  (stations, fares, timetable rules)
+generate_training_data.py ──► data/processed/training_crowd_data.csv
+train_crowd_model.py (crowd_model.py) ──► models/crowd_predictor.pkl
+                                      └──► web/src/data/crowdSnapshot.json (bundled predictions)
+
+ml_service.py (FastAPI :8000)          /api/ml/health · predict · snapshot · crowd-dna · feedback · retrain
+web/server.ts (Express :3000)          serves the React app, proxies /api/ml/*, optional /api/coach/advise (Gemini)
+web/src/utils/network.ts               timetable, fares, journey search, train-load heuristic
+web/src/utils/crowdModel.ts            live snapshot from the API, else bundled snapshot
+web/src/utils/journeyEngine.ts         train cards and journey options shown in every tab
 ```
 
----
-
-## 8. Machine Learning Models Used
-
-### 1. Random Forest Classifier (`RandomForestClassifier`)
-- **Role**: Primary non-linear classification engine for crowd density levels.
-- **Parameters**: `n_estimators=100`, `max_depth=12`, `min_samples_split=5`, `random_state=42`.
-- **Reason for Selection**: Handles multi-class non-linear interactions between categorical stations, cyclical time slots, weather conditions, and weekend effects without overfitting.
-
-### 2. Calibrated Classifier CV (`CalibratedClassifierCV`)
-- **Role**: Post-hoc probability calibration of classifier decision margins.
-- **Method**: Sigmoid (Platt Scaling) with `cv='prefit'`.
-- **Reason for Selection**: Standard Random Forest predictions tend to cluster away from 0 and 1. Calibration ensures that a predicted 94% boarding probability corresponds to an actual 94% empirical clearance rate, providing reliable risk odds to commuters.
-
-### 3. Dummy Classifier (`DummyClassifier`)
-- **Role**: Baseline model for rigorous benchmarking.
-- **Strategy**: `stratified` (random predictions respecting class distribution).
-- **Reason for Selection**: Guarantees that the reported accuracy and Macro-F1 represent genuine predictive learning rather than exploiting class imbalance.
-
----
-
-## 9. Project Structure
+## 7. Project structure
 
 ```
 chennai_metro_ml/
-│
-├── data/
-│   ├── crowd_training_data.csv        # 21,600 row temporal dataset (40 stations)
-│   └── user_feedback.csv              # Online passenger feedback records
-│
-├── models/
-│   └── crowd_predictor.pkl            # Calibrated model, encoders & metadata artifact
-│
-├── ml_service.py                      # FastAPI REST application & endpoints
-├── train_crowd_model.py               # Temporal training, calibration & evaluation
-├── generate_training_data.py          # Synthetic dataset generator for 40 stations
-├── predict_and_recommend.py           # Windows CP1252-safe CLI inference script
-│
-├── web/                               # React 19 Frontend
-│   ├── public/                        # Static assets & icons
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── HomeDashboard.tsx      # "Which journey should I take?" Hero & 3 Options
-│   │   │   ├── Navbar.tsx             # Bilingual switch, time/station, Admin ML Ops
-│   │   │   ├── BottomNav.tsx          # Plan, Map, My Trip, Crowd Trends
-│   │   │   ├── MetroNetworkMap.tsx    # D3.js interactive SVG network map (Lazy)
-│   │   │   ├── LineStatusChart.tsx    # Live Blue & Green line crowding heatmaps
-│   │   │   ├── CrowdDNA.tsx           # Historical time-of-day charts (Lazy)
-│   │   │   ├── SmartCoach.tsx         # Interactive commuter dilemma coach (Lazy)
-│   │   │   ├── BoardingProbabilityEngine.tsx # ML sandbox & factor analysis (Lazy)
-│   │   │   ├── MLDiagnosticsModal.tsx # Admin model metrics & retraining modal (Lazy)
-│   │   │   ├── OnboardingModal.tsx    # Optional persona & preference selector
-│   │   │   ├── LiveTrackingModal.tsx  # In-transit live journey tracker
-│   │   │   └── StationSelectModal.tsx # 40-station searchable picker
-│   │   ├── utils/
-│   │   │   ├── journeyEngine.ts       # 3-option route & fare calculation logic
-│   │   │   ├── translations.ts        # English & Tamil bilingual dictionary
-│   │   │   ├── mlApi.ts               # Backend API client with offline fallback
-│   │   │   └── timeManager.ts         # Clock manager & CMRL rush hour evaluator
-│   │   ├── types.ts                   # TypeScript interfaces & types
-│   │   ├── App.tsx                    # Root application component
-│   │   └── index.css                  # Global styles & design system tokens
-│   ├── vite.config.ts                 # Rollup chunk splitting configuration
-│   └── package.json                   # Web dependencies & scripts
-│
-├── requirements.txt                   # Python dependencies
-└── README.md                          # Comprehensive project documentation
+├── data/raw/                  Official CMRL fare chart and timetable PDFs
+├── data/processed/            Generated dataset, fare matrix, commuter reports
+├── models/                    Trained model + metadata (metrics)
+├── build_network_data.py      PDFs → network.json
+├── generate_training_data.py  Synthetic training data
+├── crowd_model.py             Features, training, evaluation, snapshot export
+├── train_crowd_model.py       Train + save
+├── ml_service.py              FastAPI service
+├── predict_and_recommend.py   CLI: python predict_and_recommend.py Guindy Wednesday 09:30
+├── requirements.txt
+└── web/
+    ├── server.ts              Express server / API proxy
+    ├── src/App.tsx            App shell, clock, trip plan
+    ├── src/components/        Plan, Map, My Trip, Crowd Trends, dialogs
+    ├── src/utils/             network, crowdModel, journeyEngine, mlApi, timeManager, translations
+    ├── src/data/              network.json, crowdSnapshot.json
+    └── tests/planner.test.ts  Fares, validation, timetable, model time-dependence
 ```
 
----
+## 8. Running it
 
-## 10. Installation
-
-### 1. Clone the Repository
 ```bash
-git clone https://github.com/nithinrv07/chennai_metro_ml.git
-cd chennai_metro_ml
-```
-
-### 2. Backend Environment Setup
-Ensure Python 3.10 or 3.11+ is installed:
-```bash
-# Create virtual environment (optional but recommended)
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install Python dependencies
+# Python (3.10+)
 pip install -r requirements.txt
-```
+python build_network_data.py        # only needed if the PDFs change
+python generate_training_data.py
+python train_crowd_model.py         # also refreshes web/src/data/crowdSnapshot.json
 
-*Note: If `requirements.txt` is not yet installed, run:*
-```bash
-pip install fastapi uvicorn scikit-learn pandas numpy joblib pydantic
-```
-
-### 3. Frontend Setup
-Ensure Node.js (v18+ or v20+) is installed:
-```bash
+# Web (Node 20+)
 cd web
 npm install
-cd ..
+npm run dev                         # http://localhost:3000 (starts ml_service.py if it is not running)
+npm test                            # planner and API tests
+npm run lint                        # TypeScript check
 ```
 
----
+- To enable free-text answers on My Trip, set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`) before `npm run dev`.
+- The FastAPI docs are at `http://localhost:8000/docs`.
 
-## 11. Running the Project
+## 9. Limitations and next steps
 
-### Step 1: Generate Dataset & Train Model
-```bash
-# 1. Generate canonical 40-station dataset (21,600 rows)
-python generate_training_data.py
+- The crowd model needs real data: CMRL station entry/exit counts, or enough commuter reports, before its numbers can be trusted.
+- Train load is a heuristic rather than a learned model.
+- The timetable is generated from published first/last trains and headways, not from the full working timetable, so actual departures can differ by a minute or two.
+- No live disruptions or service alerts.
 
-# 2. Train calibrated model with temporal validation
-python train_crowd_model.py
-```
-
-### Step 2: Start the FastAPI Backend
-```bash
-# Launch the ML API on port 8000
-python ml_service.py
-```
-*API docs will be accessible at: `http://localhost:8000/docs`*
-
-### Step 3: Start the React Frontend
-In a separate terminal:
-```bash
-cd web
-npm run dev
-```
-*The web app will be live at: `http://localhost:5173`*
-
-### Step 4: (Optional) Run CLI Terminal Inference
-```bash
-python predict_and_recommend.py
-```
-
----
-
-## 12. Results
-
-### Model Performance Metrics (Time-Aware Temporal Validation)
-Validation is performed on a strict held-out temporal partition (**Train: Aug 01 – Aug 25 | Test: Aug 26 – Oct 02**):
-
-| Metric | Dummy Baseline | Uncalibrated Random Forest | Calibrated Random Forest (Final) | Lift / Improvement |
-|---|---|---|---|---|
-| **Accuracy** | 59.51% | 91.85% | **92.90%** | **+33.39%** over baseline |
-| **Macro-F1 Score** | 0.3312 | 0.8524 | **0.8692** | **+0.5380** improvement |
-| **Brier Score / Loss** | 0.4810 | 0.2472 | **0.2251** | **-0.0221** calibration reduction |
-| **Prediction Latency** | — | 3.2 ms | **3.8 ms** | Sub-5ms real-time inference |
-
-### Web Performance & Code Splitting Results
-By lazy-loading D3 network maps, crowd DNA charts, and admin diagnostics screens, the JavaScript bundle was drastically reduced:
-
-```
-dist/assets/index.css                      79.07 kB │ gzip:  12.60 kB
-dist/assets/vendor-react.js                 3.90 kB │ gzip:   1.52 kB
-dist/assets/CrowdDNA.js                     8.70 kB │ gzip:   2.63 kB (Lazy-loaded)
-dist/assets/MLDiagnosticsModal.js          11.93 kB │ gzip:   3.14 kB (Lazy-loaded)
-dist/assets/BoardingProbabilityEngine.js   17.28 kB │ gzip:   4.44 kB (Lazy-loaded)
-dist/assets/MetroNetworkMap.js             25.85 kB │ gzip:   5.54 kB (Lazy-loaded)
-dist/assets/vendor-icons.js                26.06 kB │ gzip:   5.85 kB
-dist/assets/SmartCoach.js                  31.32 kB │ gzip:   8.43 kB (Lazy-loaded)
-dist/assets/vendor-d3.js                   54.04 kB │ gzip:  18.56 kB (Lazy-loaded)
-dist/assets/vendor-motion.js              137.66 kB │ gzip:  45.55 kB
-dist/assets/index.js                      369.16 kB │ gzip: 103.69 kB (Main chunk)
-```
-- **Initial Load Size**: Reduced from **~660 KB** to **~103 KB gzip**.
-
----
-
-## 13. Future Enhancements
-
-- **Real-Time CCTV Computer Vision**: Integration with platform CCTV cameras using edge YOLOv8 models for automated real-time passenger headcounts.
-- **IoT Infrared Door Sensors**: Optical door sensors to track real-time boarding and alighting numbers per coach vestibule.
-- **Native iOS & Android Mobile Apps**: Offline-capable React Native build with push notifications before peak rush hours.
-- **Platform Screen Door LED Guidance**: Physical digital signboards above platform doors indicating approaching train coach densities using green/yellow/red LEDs.
-- **Dynamic Singara Smart Card Pricing**: Automated off-peak fare reductions (up to 35% discount) to incentivize commuters to shift travel windows away from rush peaks.
-
----
-
-## 14. Team Members
+## 10. Team
 
 | Name | Register Number | Role / Contribution |
 |---|---|---|
@@ -353,13 +180,9 @@ dist/assets/index.js                      369.16 kB │ gzip: 103.69 kB (Main ch
 | *(Team Member 2)* | `Register Number` | Data Collection, Testing & Documentation |
 | *(Team Member 3)* | `Register Number` | Platform Staging Research & UI/UX Design |
 
----
+## 11. References
 
-## 15. References
-
-1. **Chennai Metro Rail Limited (CMRL)**: Official Station Network, Timetables, and Fare Structure — [chennaimetrorail.org](https://chennaimetrorail.org/)
-2. **Scikit-Learn Documentation**: Probability Calibration (`CalibratedClassifierCV`) — [scikit-learn.org/stable/modules/calibration.html](https://scikit-learn.org/stable/modules/calibration.html)
-3. **Platt, J. (1999)**: *Probabilistic Outputs for Support Vector Machines and Comparisons to Regularized Likelihood Methods*. Advances in Large Margin Classifiers.
-4. **FastAPI Documentation**: Modern, Fast High-Performance Web Framework for Python — [fastapi.tiangolo.com](https://fastapi.tiangolo.com/)
-5. **D3.js Data-Driven Documents**: Scalable Interactive Transit Network Visualization — [d3js.org](https://d3js.org/)
-6. **Ministry of Housing and Urban Affairs (MoHUA), Government of India**: National Common Mobility Card (Singara NCMC) Guidelines.
+1. Chennai Metro Rail Limited: stations, timetables and fare chart — [chennaimetrorail.org](https://chennaimetrorail.org/)
+2. scikit-learn: probability calibration — [scikit-learn.org/stable/modules/calibration.html](https://scikit-learn.org/stable/modules/calibration.html)
+3. Platt, J. (1999). *Probabilistic Outputs for Support Vector Machines and Comparisons to Regularized Likelihood Methods.*
+4. FastAPI — [fastapi.tiangolo.com](https://fastapi.tiangolo.com/)
