@@ -4,3 +4,4 @@ __pycache__/
 venv/
 .env
 data/raw/cmrl_stations/
+data/raw/cmrl_pages/

@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, DoorOpen, MapPin, Armchair, TrainFront, Repeat, CreditCard, Flag, Send, ChevronDown, Sliders } from 'lucide-react';
+import { X, DoorOpen, MapPin, Armchair, TrainFront, Repeat, CreditCard, Flag, Send, ChevronDown, Sliders, Bus } from 'lucide-react';
 import { Language } from '../types';
 import { TripPlan, PlannedTrain, coachAdvice, recommendTrain } from '../utils/journeyEngine';
 import { formatClock, stationShort, resolveStation } from '../utils/network';
 import { getCrowdAccessibleLabel } from '../utils/translations';
 import { crowdDotClass } from './HomeDashboard';
 import { platformText } from '../utils/stationPlatforms';
+import { busesAfterArrival } from '../utils/busConnections';
 import { useClock } from '../clock';
 
 interface TrainDetailSheetProps {
@@ -15,7 +16,7 @@ interface TrainDetailSheetProps {
   language?: Language;
   onClose: () => void;
   onStartTrip: (t: PlannedTrain) => void;
-  onOpenGuide?: (stationId: string, mode: 'board' | 'exit', platforms?: number[]) => void;
+  onOpenGuide?: (stationId: string, mode: 'board' | 'exit', platforms?: number[], atMinute?: number) => void;
 }
 
 /** Same curve as estimateTrainLoad in network.ts. */
@@ -145,7 +146,15 @@ export const TrainDetailSheet: React.FC<TrainDetailSheetProps> = ({ plan, train,
   }
   steps.push({ icon: <CreditCard className="w-4 h-4" />, text: tr(`Fare ₹${train.tokenFare} token, ₹${train.cardFare} with Singara Chennai card or QR`, `கட்டணம் ₹${train.tokenFare} (கார்டு/QR ₹${train.cardFare})`) });
   steps.push({ icon: <Flag className="w-4 h-4" />, text: tr(`Arrive at ${dest?.short} at ${formatClock(train.arriveMinute)}`, `${formatClock(train.arriveMinute)} க்கு ${dest?.short} சேருவீர்கள்`),
-    action: onOpenGuide && dest ? { label: tr('Which exit?', 'எந்த வெளியேறும் வழி?'), run: () => onOpenGuide(dest.id, 'exit') } : undefined });
+    action: onOpenGuide && dest ? { label: tr('Which exit?', 'எந்த வெளியேறும் வழி?'), run: () => onOpenGuide(dest.id, 'exit', undefined, train.arriveMinute) } : undefined });
+  const feeders = dest ? busesAfterArrival(dest.id, train.arriveMinute) : [];
+  if (feeders.length) {
+    const list = feeders.slice(0, 3);
+    steps.push({ icon: <Bus className="w-4 h-4" />, text: tr(
+      `Onward feeder minibus: ${list.map(f => `${f.route.route} to ${f.route.to} at ${formatClock(f.depart)}`).join('; ')} (CMRL tentative timetable)`,
+      `தொடர் சிற்றுந்து: ${list.map(f => `${formatClock(f.depart)} க்கு ${f.route.to} செல்லும் ${f.route.route}`).join('; ')} (CMRL தற்காலிக அட்டவணை)`),
+      action: onOpenGuide && dest ? { label: tr('Buses here', 'இங்குள்ள பேருந்துகள்'), run: () => onOpenGuide(dest.id, 'exit', undefined, train.arriveMinute + 3) } : undefined });
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={onClose}>

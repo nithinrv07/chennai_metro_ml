@@ -66,8 +66,8 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile>({ ...INITIAL_PROFILE, ...saved.profile });
   const [detailTrainId, setDetailTrainId] = useState<string | null>(null);
   const [pickerMode, setPickerMode] = useState<'from' | 'to' | null>(null);
-  const [guide, setGuide] = useState<{ stationId: string; mode: GuideMode; platforms?: number[] } | null>(null);
-  const openGuide = (stationId: string, mode: GuideMode, platforms?: number[]) => setGuide({ stationId, mode, platforms });
+  const [guide, setGuide] = useState<{ stationId: string; mode: GuideMode; platforms?: number[]; atMinute?: number } | null>(null);
+  const openGuide = (stationId: string, mode: GuideMode, platforms?: number[], atMinute?: number) => setGuide({ stationId, mode, platforms, atMinute });
 
   // Crowd model: live API when reachable, otherwise the bundled snapshot of the same model
   const [modelSource, setModelSource] = useState<ModelSource>('bundled');
@@ -254,7 +254,7 @@ export default function App() {
 
       {guide && (
         <Suspense fallback={null}>
-          <StationGuide stationId={guide.stationId} mode={guide.mode} highlightPlatforms={guide.platforms}
+          <StationGuide stationId={guide.stationId} mode={guide.mode} highlightPlatforms={guide.platforms} atMinute={guide.atMinute}
             language={language} onClose={() => setGuide(null)} />
         </Suspense>
       )}

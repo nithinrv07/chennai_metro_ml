@@ -158,3 +158,32 @@ test('planned trains carry the boarding platform; gate search finds exits', () =
   assert.ok(gatesFor(id('Central'), 'hospital').length > 0);
   assert.equal(gatesFor(id('Central'), 'zzzz').length, 0);
 });
+
+import { feederRoutes, connectionsAt, nextDepartures, busesAfterArrival } from '../src/utils/busConnections';
+import { STATION_BY_ID as STATIONS_MAP } from '../src/utils/network';
+import busData from '../src/data/busConnections.json';
+
+test('bus connections: every feeder route and connection belongs to a known station', () => {
+  for (const r of (busData as any).feeder) assert.ok(STATIONS_MAP.has(r.stationId), r.route);
+  for (const sid of Object.keys((busData as any).connections)) assert.ok(STATIONS_MAP.has(sid), sid);
+  const guindy = feederRoutes('stop-guindy');
+  assert.deepEqual(guindy.map(r => r.route), ['S97']);
+  assert.ok(guindy[0].departures!.length > 10);
+  assert.ok(connectionsAt('stop-washermanpet').length >= 2, 'merged cell split into separate places');
+});
+
+test('bus connections: departures are sorted and next-bus logic respects the arrival time', () => {
+  for (const r of (busData as any).feeder) {
+    const d: number[] = r.departures ?? [];
+    assert.deepEqual(d, [...d].sort((a, b) => a - b), r.route);
+  }
+  const s97 = feederRoutes('stop-guindy')[0];
+  const first = s97.departures![0];
+  assert.equal(nextDepartures(s97, first)[0], first);
+  assert.ok(nextDepartures(s97, first + 1).every(t => t > first));
+  assert.deepEqual(nextDepartures(s97, 24 * 60), []);
+  const after = busesAfterArrival('stop-alandur', 9 * 60);
+  assert.ok(after.length > 0 && after.every(b => b.depart >= 9 * 60 + 3));
+  assert.ok(after.every((b, i) => i === 0 || after[i - 1].depart <= b.depart));
+  assert.deepEqual(busesAfterArrival('stop-lic', 9 * 60), []);
+});

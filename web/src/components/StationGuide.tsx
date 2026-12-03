@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Search, Accessibility, ArrowUpDown, Footprints, ParkingSquare, MoveVertical, DoorOpen, Ticket, TrainFront, ExternalLink } from 'lucide-react';
+import { X, Search, Accessibility, ArrowUpDown, Footprints, ParkingSquare, MoveVertical, DoorOpen, Ticket, TrainFront, ExternalLink, Bus, TramFront, Plane } from 'lucide-react';
 import { Language } from '../types';
-import { stationName, stationShort, STATION_BY_ID } from '../utils/network';
+import { stationName, stationShort, STATION_BY_ID, formatClock } from '../utils/network';
 import { stationPlatforms, platformLabel, LAYOUT_RETRIEVED } from '../utils/stationPlatforms';
+import { feederRoutes, connectionsAt, nextDepartures, serviceSpan, BUS_SOURCE, BUS_WORDS, FeederRoute } from '../utils/busConnections';
+import { useClock } from '../clock';
 import { getStationDetails, gatesFor, hasDetails, isStepFree, Gate, LiftOrEscalator } from '../utils/stationDetails';
 
 export type GuideMode = 'board' | 'exit' | 'browse';
@@ -12,6 +14,8 @@ interface StationGuideProps {
   mode?: GuideMode;
   /** Platforms to highlight ("your train"). */
   highlightPlatforms?: number[];
+  /** Show buses from this minute of the day (your arrival); defaults to now. */
+  atMinute?: number;
   language?: Language;
   onClose: () => void;
 }
@@ -54,8 +58,45 @@ const AccessIcons: React.FC<{ gate: Gate; tr: (en: string, ta: string) => string
   );
 };
 
+const FeederCard: React.FC<{ route: FeederRoute; minute: number; tr: (en: string, ta: string) => string }> = ({ route, minute, tr }) => {
+  const next = nextDepartures(route, minute, 3);
+  const span = serviceSpan(route);
+  return (
+    <li className="rounded-2xl border border-slate-200 bg-white p-3 space-y-1.5">
+      <div className="flex items-start gap-2.5">
+        <span className="shrink-0 min-w-14 h-9 px-2 rounded-xl bg-amber-400 text-slate-900 font-extrabold font-mono text-sm flex items-center justify-center">{route.route}</span>
+        <div className="min-w-0">
+          <p className="text-sm font-extrabold text-slate-900 leading-tight">{tr(`To ${route.to}`, `${route.to} வரை`)}</p>
+          {route.via.length > 0 && <p className="text-xs text-slate-600">{tr('via', 'வழி:')} {route.via.join(', ')}</p>}
+        </div>
+      </div>
+      {next.length > 0 ? (
+        <p className="text-sm text-slate-800">
+          <span className="font-bold">{tr('Next', 'அடுத்து')}:</span> <span className="font-mono font-semibold">{next.map(formatClock).join(' · ')}</span>
+        </p>
+      ) : span ? (
+        <p className="text-sm text-slate-700">{tr(`No more today. First bus ${formatClock(span[0])}.`, `இன்று இனி இல்லை. முதல் பேருந்து ${formatClock(span[0])}.`)}</p>
+      ) : (
+        <p className="text-sm text-slate-600">{tr('CMRL has not published a current timetable for this route.', 'இந்த வழித்தடத்திற்கு CMRL தற்போதைய நேர அட்டவணையை வெளியிடவில்லை.')}</p>
+      )}
+      <p className="text-xs text-slate-600">
+        {span && tr(`${formatClock(span[0])}–${formatClock(span[1])}, ${route.departures!.length} trips`, `${formatClock(span[0])}–${formatClock(span[1])}, ${route.departures!.length} பயணங்கள்`)}
+        {span && route.buses ? ' · ' : ''}
+        {route.buses ? tr(plural(route.buses, 'bus', 'buses'), `${route.buses} பேருந்துகள்`) : ''}
+        {route.timetableUrl && <> · <a href={route.timetableUrl} target="_blank" rel="noreferrer" className="underline font-semibold text-slate-800 inline-flex items-center gap-0.5">{tr('Timetable', 'நேர அட்டவணை')}<ExternalLink className="w-3 h-3" aria-hidden /></a></>}
+      </p>
+      {route.stops.length > 2 && (
+        <details className="text-xs text-slate-700">
+          <summary className="cursor-pointer font-semibold text-slate-800 min-h-8 flex items-center">{tr(`All ${route.stops.length} stops`, `அனைத்து ${route.stops.length} நிறுத்தங்கள்`)}</summary>
+          <p>{route.stops.join(' → ')}</p>
+        </details>
+      )}
+    </li>
+  );
+};
+
 /** One station, floor by floor: street gates, concourse, platforms. Data from CMRL station pages. */
-export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'browse', highlightPlatforms = [], language = 'en', onClose }) => {
+export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'browse', highlightPlatforms = [], atMinute, language = 'en', onClose }) => {
   const isTa = language === 'ta';
   const tr = (en: string, ta: string) => (isTa ? ta : en);
   const station = STATION_BY_ID.get(stationId);
@@ -79,6 +120,11 @@ export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'b
     lifts.filter(l => liftGroup(l) === group && l.name.toLowerCase().startsWith(kind.toLowerCase())).length;
   const suggestions = useMemo(() => [...new Set(gates.flatMap(g => g.landmarks))].slice(0, 8), [gates]);
   const lines = station?.lines ?? [];
+  const clock = useClock();
+  const feeders = feederRoutes(stationId);
+  const links = connectionsAt(stationId);
+  const busGates = gates.filter(g => g.landmarks.some(l => BUS_WORDS.test(l)));
+  const kindIcon = (k: string) => k === 'rail' ? <TramFront className="w-4 h-4" aria-hidden /> : k === 'airport' ? <Plane className="w-4 h-4" aria-hidden /> : <Bus className="w-4 h-4" aria-hidden />;
 
   const subtitle = mode === 'exit' ? tr('Find the right exit', 'சரியான வெளியேறும் வழியைக் கண்டறியவும்')
     : mode === 'board' ? tr('Where to go for your train', 'உங்கள் ரயிலுக்கு எங்கே செல்வது')
@@ -92,6 +138,57 @@ export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'b
       <div className="pb-6 pt-1 space-y-3">{children}</div>
     </section>
   );
+
+  const busSection = (feeders.length > 0 || links.length > 0 || busGates.length > 0) && (
+            <section className="mb-5 rounded-2xl bg-amber-50/60 border border-amber-200 p-4 space-y-3" aria-labelledby="buses-h">
+              <h3 id="buses-h" className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <Bus className="w-4 h-4 text-amber-700" aria-hidden />{tr('Buses & connections', 'பேருந்துகள் & இணைப்புகள்')}
+              </h3>
+              {feeders.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-slate-700">{atMinute != null
+                    ? tr(`Feeder minibuses after you arrive (from ${formatClock(atMinute)})`, `நீங்கள் வந்த பின் சிற்றுந்துகள் (${formatClock(atMinute)} முதல்)`)
+                    : tr('Metro Connect feeder minibuses from this station', 'இந்த நிலையத்திலிருந்து மெட்ரோ இணைப்பு சிற்றுந்துகள்')}</p>
+                  <ul className="space-y-2">{feeders.map(f => <FeederCard key={f.route} route={f} minute={atMinute ?? clock.minute} tr={tr} />)}</ul>
+                  <p className="text-xs text-slate-600">{tr('Times are CMRL’s tentative timetables; buses can run late.', 'நேரங்கள் CMRL இன் தற்காலிக அட்டவணை; பேருந்துகள் தாமதமாகலாம்.')}</p>
+                </div>
+              )}
+              {links.length > 0 && (
+                <ul className="space-y-1.5" aria-label={tr('Nearby transport', 'அருகிலுள்ள போக்குவரத்து')}>
+                  {links.map(l => (
+                    <li key={l.name} className="flex items-start gap-2.5 text-sm text-slate-800">
+                      <span className="w-8 h-8 shrink-0 rounded-full bg-white border border-amber-200 text-amber-800 flex items-center justify-center">{kindIcon(l.kind)}</span>
+                      <span className="pt-1">
+                        <span className="font-semibold">{l.name}</span>
+                        {l.distanceM != null && <span className="text-slate-600"> · {l.distanceM} {tr('m', 'மீ')}</span>}
+                        {l.how && <span className="block text-xs text-slate-600">{l.how}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {busGates.length > 0 && (
+                <p className="text-sm text-slate-800">
+                  <span className="font-bold">{tr('Bus stops by gate', 'வாயில் அருகே பேருந்து நிறுத்தம்')}:</span>{' '}
+                  {busGates.map((g, i) => (
+                    <React.Fragment key={g.gate}>{i > 0 && ', '}
+                      <button type="button" onClick={() => { setQuery(''); setSelected(g.gate); }} className="underline font-semibold text-[#0066B2] cursor-pointer min-h-8">
+                        {tr('Gate', 'வாயில்')} {g.gate}
+                      </button>
+                      {' '}<span className="text-slate-600">({g.landmarks.filter(l => BUS_WORDS.test(l)).join(', ')})</span>
+                    </React.Fragment>
+                  ))}
+                </p>
+              )}
+              <p className="text-xs text-slate-600">
+                {tr('From CMRL’s ', 'மூலம்: CMRL ')}
+                <a href={BUS_SOURCE.feederPage} target="_blank" rel="noreferrer" className="underline font-semibold text-slate-800">{tr('Metro Connect', 'மெட்ரோ இணைப்பு')}</a>
+                {tr(' and ', ', ')}
+                <a href={BUS_SOURCE.multimodalPage} target="_blank" rel="noreferrer" className="underline font-semibold text-slate-800">{tr('multimodal', 'பல்வகை இணைப்பு')}</a>
+                {tr(` pages, retrieved ${BUS_SOURCE.retrieved}.`, ` பக்கங்கள், ${BUS_SOURCE.retrieved} அன்று பெறப்பட்டது.`)}
+              </p>
+            </section>
+          );
 
   return (
     <div className="fixed inset-0 z-[60] bg-black/40 flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="guide-title" onClick={onClose}>
@@ -111,6 +208,7 @@ export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'b
         </header>
 
         <div className="p-5">
+          {mode === 'exit' && busSection}
           {/* Street level */}
           {level('G', tr('Street level: entry & exit gates', 'தெரு நிலை: நுழைவு & வெளியேறும் வாயில்கள்'), <DoorOpen className="w-4 h-4 text-[#0066B2]" aria-hidden />, <>
             {gates.length > 1 && (
@@ -221,6 +319,8 @@ export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'b
               <p className="text-sm text-slate-600">{tr('No platform information published.', 'நடைமேடை தகவல் இல்லை.')}</p>
             )}
           </>, true)}
+
+          {mode !== 'exit' && busSection}
 
           {lifts.length > 0 && (
             <details className="group rounded-2xl border border-slate-200 mb-4">
