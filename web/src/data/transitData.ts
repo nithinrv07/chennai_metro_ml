@@ -12,6 +12,7 @@ export const INITIAL_PROFILE: UserProfile = {
   primaryDestination: 'stop-central',
   xpPoints: 0,
   contributionsCount: 0,
+  walkMinutes: 5,
   accuracyStreak: 0,
   notificationsEnabled: false,
   gpsEnabled: false,
@@ -49,4 +50,6 @@ export const POPULAR_DESTINATIONS: { id: string; label: string; stationId: strin
   { id: 'dest-olympia', label: 'Ekkattuthangal (Olympia Tech Park)', stationId: 'stop-ekkattuthangal', category: 'IT offices' },
   { id: 'dest-stm', label: 'St. Thomas Mount suburban rail', stationId: 'stop-st-thomas-mount', category: 'Rail interchange' },
   { id: 'dest-wimco', label: 'Wimco Nagar (north terminal)', stationId: 'stop-wimco-nagar-depot', category: 'Terminal' },
+  { id: 'dest-porur', label: 'Porur junction', stationId: 'stop-porur-junction', category: 'Commercial' },
+  { id: 'dest-poonamallee', label: 'Poonamallee bus stand', stationId: 'stop-poonamallee-bus-stand', category: 'Bus terminus' },
 ];

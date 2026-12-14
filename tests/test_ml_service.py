@@ -36,7 +36,7 @@ class MLServiceTests(unittest.TestCase):
     def test_health_reports_model_and_metrics(self):
         data = self.client.get("/api/ml/health").json()
         self.assertTrue(data["model_loaded"])
-        self.assertEqual(data["supported_stations_count"], 41)
+        self.assertEqual(data["supported_stations_count"], 51)
         self.assertGreater(data["accuracy_score"], data["peak_rule_accuracy"])
         self.assertGreater(data["macro_f1_score"], data["baseline_macro_f1"])
 

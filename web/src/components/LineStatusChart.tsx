@@ -3,6 +3,7 @@ import { Activity, MapPin } from 'lucide-react';
 import { Language, RouteStop } from '../types';
 import { stopById } from '../data/transitData';
 import { LINES, LineId, stationShort } from '../utils/network';
+import { lineStyle } from '../utils/lineStyle';
 import { forecast } from '../utils/crowdModel';
 import { useClock } from '../clock';
 
@@ -26,7 +27,7 @@ export const LineStatusChart: React.FC<LineStatusChartProps> = ({ currentStop, l
   const tr = (en: string, ta: string) => (isTa ? ta : en);
   const [selected, setSelected] = useState<string | null>(null);
 
-  const lines = useMemo(() => (['blue', 'green'] as LineId[]).map(line => {
+  const lines = useMemo(() => (Object.keys(LINES) as LineId[]).map(line => {
     const stations = LINES[line].map(id => ({ id, f: forecast(id, clock.dayIndex, clock.minute) }));
     const avg = Math.round(stations.reduce((a, s) => a + s.f.loadPct, 0) / stations.length);
     const busiest = [...stations].sort((a, b) => b.f.loadPct - a.f.loadPct).slice(0, 3);
@@ -36,7 +37,7 @@ export const LineStatusChart: React.FC<LineStatusChartProps> = ({ currentStop, l
   const sel = selected ? lines.flatMap(l => l.stations).find(s => s.id === selected) : null;
 
   return (
-    <section className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-6 shadow-xs" aria-labelledby="network-crowding">
+    <section className="card p-4 sm:p-6" aria-labelledby="network-crowding">
       <div className="flex items-start gap-3 mb-4">
         <Activity className="w-5 h-5 text-[#0066B2] shrink-0 mt-0.5" aria-hidden />
         <div>
@@ -47,12 +48,12 @@ export const LineStatusChart: React.FC<LineStatusChartProps> = ({ currentStop, l
 
       <div className="space-y-6">
         {lines.map(({ line, stations, avg, busiest }) => {
-          const name = line === 'blue' ? tr('Blue Line', 'நீல வழித்தடம்') : tr('Green Line', 'பச்சை வழித்தடம்');
+          const name = tr(lineStyle(line).en, lineStyle(line).ta);
           return (
             <div key={line}>
               <div className="flex items-center justify-between text-sm mb-2 gap-2">
                 <span className="font-extrabold flex items-center gap-1.5">
-                  <span className={`w-3 h-3 rounded-full ${line === 'blue' ? 'bg-[#0066B2]' : 'bg-emerald-600'}`} aria-hidden />{name}
+                  <span className={`w-3 h-3 rounded-full ${lineStyle(line).bar}`} aria-hidden />{name}
                 </span>
                 <span className="text-slate-700">{tr('average', 'சராசரி')} <strong className="font-mono">{avg}%</strong></span>
               </div>

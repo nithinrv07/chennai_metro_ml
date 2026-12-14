@@ -18,10 +18,11 @@ For any start station, destination, day and time it lists the next trains on the
 - predicted crowding and the chance of boarding the first train that comes
 - which coach to stand at
 
-It covers both lines and all **41 stations**:
+It covers all three operating lines and **51 stations**:
 
 - **Blue Line**: Wimco Nagar Depot ↔ Airport
 - **Green Line**: Puratchi Thalaivar Dr. M.G.R. Central ↔ St. Thomas Mount
+- **Yellow Line** (Corridor 4, opened 11 October 2026): Poonamallee Bypass ↔ Vadapalani, 07:00–21:00. The six stations between Porur Junction and Vadapalani are not open yet, so trains run non-stop over that stretch. Change at Vadapalani for the Green Line; Blue Line trips change twice (Vadapalani, then Alandur or Central).
 
 The app is available in **English and Tamil**.
 
@@ -29,9 +30,12 @@ The app is available in **English and Tamil**.
 
 | Shown in the app | Source |
 |---|---|
-| Stations, line order, interchanges (Central, Alandur) | CMRL network |
-| Fares | Official CMRL fare chart, parsed from `data/raw/Fare-chart-for-all-stns.pdf` |
-| First/last trains and headways (including the weekday-peak Washermanpet–Alandur short loop and the Central–Airport inter-corridor service) | Official CMRL timetable PDF in `data/raw/` |
+| Stations, line order, interchanges (Central, Alandur, Vadapalani) | CMRL network and station pages |
+| Fares | Official CMRL fare chart, parsed from `data/raw/Fare-chart-for-all-stns.pdf`; Yellow Line fares from CMRL's October 2026 table `data/raw/phase2/Fare-Table.pdf`, which is an image, read with tesseract into `data/raw/phase2/fare_table_ocr.csv`. The build refuses the OCR unless all 1,640 Phase I fares in it match the text chart exactly |
+| First/last trains and headways (including the weekday-peak Washermanpet–Alandur short loop, the Central–Airport inter-corridor service and the Yellow Line) | Official CMRL timetable PDFs in `data/raw/` and `data/raw/phase2/` (w.e.f. 24.11.2026) |
+| Run times between stations | **Estimated**: line averages; the Yellow Line is set so Poonamallee Bypass–Vadapalani takes about 31 min, the press-reported figure (CMRL publishes no station-to-station times). Change times at interchanges are estimates too (Vadapalani 8 min) |
+| Feeder minibus routes (S51–S100), their stops and tentative departure times; bus terminals, suburban rail and the airport next to stations | CMRL's Metro Connect page and route timetable PDFs, and its Multimodal Integration page, parsed by `build_bus_connections.py` (needs `pdftotext`). A route whose PDF starts somewhere else (S56) is listed without times |
+| Entry/exit gates and what each leads to, platform numbers and directions, lifts and escalators | Official CMRL station pages (chennaimetrorail.org/station-information), parsed by `build_station_layouts.py` |
 | Peak hours | Derived from the time of day (weekday 08:00–11:00 and 17:00–20:00); never sent by the client |
 | **Platform crowd level** (Low / Moderate / High) | **ML model trained on synthetic data** (see §4) |
 | Train load, coach loads, free seats, boarding chance | Documented heuristic on top of the ML forecast (see §5) |
@@ -46,6 +50,14 @@ The app has three tabs: **Plan**, **Map** and **Crowd trends**. It is designed p
   - a compact From / To / time bar, then the train to take on the first screen: when it leaves, when it arrives, fare, changes, predicted crowd, best coach, and why it was chosen
   - the recommendation rule: the train that arrives first, unless one at least 15 points emptier arrives no more than 8 minutes later
   - the other trains as compact rows tagged *Fastest*, *Least crowded* or *Fewest changes*
+  - **time to reach the platform** (on the platform, 2, 5, 10, 15 or 20 min; default 5): when leaving now, trains you can't reach in time are skipped, and the card says when to set off
+- **Buses & connections**: the station guide lists the Metro Connect feeder minibuses that start there (next departures, all stops, timetable link), nearby bus terminals and rail stations with walking distance, and which gate has a bus stop. When your destination has feeder buses, the trip steps show the next ones after you arrive. Times are CMRL's tentative timetables.
+- **Station guide** (tap "Platform N" on the answer, "Which exit?" in the steps, or "Gates & platforms" on the Map):
+  - street level: every entry/exit gate, step-free access, and a search for the gate nearest a place ("hospital", "bus stop")
+  - concourse: tickets and fare gates, lifts and escalators
+  - platforms: numbered, by line and direction, with your train's platform highlighted
+  - **station map**: a schematic of the levels you pass through (street gates, intermediate level where CMRL lists one, unpaid/paid concourse with fare gates, platforms) with the number of lifts and escalators between each pair of levels, animated in your direction of travel, plus a link to the street map. It is labelled *schematic, not to scale*: CMRL publishes no floor plans, so gate positions are not drawn
+- **Motion**: cards fade in as they scroll into view, the header shows a scroll-progress bar, results enter in a short stagger, the planned route draws itself on the map, and lazily loaded sheets show a skeleton. Only opacity and transform animate, and everything is switched off under *reduce motion*
 - **Train details** (tap any train):
   - step-by-step directions
   - estimated load per coach (coach 1 is women only)
@@ -70,7 +82,7 @@ The app has three tabs: **Plan**, **Map** and **Crowd trends**. It is designed p
   - outside service hours (05:00–23:00) the app shows a "closed" state
   - only trains heading towards the destination are offered
 - **Works without the Python service**: the model's predictions for every station × day × 30-minute slot are bundled with the app, about 7 KB gzipped (`web/src/data/crowdSnapshot.json`). They are re-downloaded only when the server's model is newer.
-- **Languages**: English and Tamil for the interface. Recommendation explanations are still English only.
+- **Languages**: English and Tamil, including recommendation reasons, quick answers and the estimate details. Station names stay in English.
 
 ### Performance and accessibility (production build, Lighthouse mobile)
 
@@ -91,7 +103,7 @@ Other measures:
 
 ## 4. Crowd model
 
-- **Data**: `generate_training_data.py` produces 8 weeks × 41 stations × 36 half-hour slots = **82,656 rows**:
+- **Data**: `generate_training_data.py` produces 8 weeks × 51 stations × 36 half-hour slots = **102,816 rows**:
   - Each station has a type (residential, business district, hub, leisure) and a size.
   - Load follows morning and evening rush curves that depend on station type and day of week, plus noise.
   - The label is `Crowd_Level`: Low (<40%), Moderate (40–70%) or High (>70%).
@@ -101,9 +113,9 @@ Other measures:
 
 | Method (held-out test days) | Accuracy | Macro F1 |
 |---|---|---|
-| **Random Forest (calibrated)** | **92.2%** | **0.856** |
-| Peak-hour rule (High in peak, else Low) | 81.3% | 0.619 |
-| Always predict the most common class | 75.5% | 0.287 |
+| **Random Forest (calibrated)** | **93.2%** | **0.857** |
+| Peak-hour rule (High in peak, else Low) | 84.5% | 0.667 |
+| Always predict the most common class | 79.4% | 0.295 |
 
 Log loss: 0.203. The numbers are recomputed on every training run and shown in the app's **Model** dialog.
 
@@ -150,6 +162,8 @@ chennai_metro_ml/
 ├── data/processed/            Generated dataset, fare matrix, commuter reports
 ├── models/                    Trained model + metadata (metrics)
 ├── build_network_data.py      PDFs → network.json
+├── build_station_layouts.py   CMRL station pages → stationPlatforms.json, stationLayouts.json
+├── build_bus_connections.py   CMRL feeder/multimodal pages → busConnections.json
 ├── generate_training_data.py  Synthetic training data
 ├── crowd_model.py             Features, training, evaluation, snapshot export
 ├── train_crowd_model.py       Train + save
@@ -163,7 +177,7 @@ chennai_metro_ml/
     ├── src/components/        Plan, train details, Map, Crowd trends, dialogs
     ├── src/utils/             network, crowdModel, journeyEngine, mlApi, timeManager, translations
     ├── src/data/              network.json, crowdSnapshot.json
-    └── tests/planner.test.ts  Fares, validation, timetable, model time-dependence
+    └── tests/planner.test.ts  Fares, validation, timetable, walking time, Tamil, model time-dependence
 ```
 
 ## 8. Running it
@@ -171,7 +185,9 @@ chennai_metro_ml/
 ```bash
 # Python (3.10+)
 pip install -r requirements.txt
-python build_network_data.py        # only needed if the PDFs change
+python build_network_data.py        # only needed if the PDFs change (add --ocr to re-read the image fare table; needs tesseract-ocr)
+python build_station_layouts.py     # gates/platforms from CMRL station pages (--refresh to re-download)
+python build_bus_connections.py     # feeder buses and nearby transport from CMRL pages (--refresh to re-download)
 python generate_training_data.py
 python train_crowd_model.py         # also refreshes web/src/data/crowdSnapshot.json
 

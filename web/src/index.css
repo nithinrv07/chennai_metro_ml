@@ -17,7 +17,9 @@
   }
 
   body {
-    background-color: #f8fafc;
+    background-color: #f4f7fa;
+    background-image: radial-gradient(110% 420px at 50% -120px, #dcebf7 0%, rgba(244, 247, 250, 0) 70%);
+    background-repeat: no-repeat;
     color: #0f172a;
     font-family: var(--font-body);
     -webkit-font-smoothing: antialiased;
@@ -94,4 +96,110 @@
 .animate-fade-up { animation: fade-up 0.18s ease-out both; }
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up { animation: none; }
+}
+
+/* Shared card surface: white, hairline border, soft layered shadow */
+@layer components {
+  .card {
+    background: #fff;
+    border: 1px solid rgb(226 232 240 / 0.9);
+    border-radius: 1.5rem;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 10px 28px -14px rgb(15 23 42 / 0.14);
+  }
+}
+
+/* Skeleton shimmer for loading placeholders */
+.skeleton {
+  background: linear-gradient(90deg, #eef2f6 0%, #f8fafc 50%, #eef2f6 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.2s ease-in-out infinite;
+}
+@keyframes skeleton-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* ---------------------------------------------------------------------------
+   Motion: only opacity/transform animate; everything is off under reduced motion.
+   --------------------------------------------------------------------------- */
+
+/* Reveal on scroll: useScrollReveal() adds .reveal to cards that start below the fold,
+   then .is-visible once they scroll in. Without JS nothing is hidden. */
+.reveal {
+  opacity: 0;
+  transform: translateY(16px) scale(0.985);
+  transition: opacity 0.45s ease-out, transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.reveal.is-visible { opacity: 1; transform: none; }
+
+/* Staggered entrance for the children of a container (tab switch, lists) */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.stagger > * { animation: rise-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.stagger > *:nth-child(2) { animation-delay: 60ms; }
+.stagger > *:nth-child(3) { animation-delay: 120ms; }
+.stagger > *:nth-child(4) { animation-delay: 180ms; }
+.stagger > *:nth-child(5) { animation-delay: 240ms; }
+.stagger > *:nth-child(n + 6) { animation-delay: 300ms; }
+
+/* Header gains a shadow once the page scrolls (data-scrolled set by Navbar) */
+.app-header { transition: box-shadow 0.25s ease, background-color 0.25s ease; }
+.app-header[data-scrolled='true'] { box-shadow: 0 8px 24px -16px rgb(15 23 42 / 0.35); }
+
+/* Reading progress bar under the header, driven by the scroll position (no JS) */
+.scroll-progress { display: none; }
+@supports (animation-timeline: scroll()) {
+  .scroll-progress {
+    display: block;
+    position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+    background: linear-gradient(90deg, #0066B2, #059669);
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+    animation: scroll-progress linear both;
+    animation-timeline: scroll(root block);
+  }
+  @keyframes scroll-progress { to { transform: scaleX(1); } }
+}
+
+/* Station map: dots walking along the connector between two levels */
+@keyframes flow-down { from { background-position: 0 0; } to { background-position: 0 16px; } }
+@keyframes flow-up { from { background-position: 0 16px; } to { background-position: 0 0; } }
+.flow-line {
+  background-image: radial-gradient(circle, currentColor 1.6px, transparent 2px);
+  background-size: 6px 8px;
+  background-repeat: repeat-y;
+  background-position: 0 0;
+  animation: flow-down 0.9s linear infinite;
+}
+.flow-line[data-dir='up'] { animation-name: flow-up; }
+
+/* Small pulsing marker for "your platform" / selected gate */
+@keyframes soft-ping {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+.soft-ping::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  background: currentColor; animation: soft-ping 1.6s ease-out infinite;
+}
+
+/* Loading sheet for lazily loaded dialogs */
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.animate-sheet-in { animation: sheet-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+/* Spinner made of a metro roundel */
+@keyframes spin { to { transform: rotate(360deg); } }
+.animate-spin-slow { animation: spin 1.1s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .stagger > *, .flow-line, .soft-ping::after, .animate-sheet-in, .animate-spin-slow { animation: none; }
+  .scroll-progress { display: none; }
+}
+
+/* Map: the planned route draws itself along the line, segment by segment */
+@keyframes route-draw { to { stroke-dashoffset: 0; } }
+.route-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: route-draw 0.35s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .route-draw { stroke-dasharray: none; stroke-dashoffset: 0; animation: none; }
 }

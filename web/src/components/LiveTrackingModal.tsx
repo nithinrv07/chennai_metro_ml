@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, TrainFront, CheckCircle2, Repeat } from 'lucide-react';
 import { PlannedTrain } from '../utils/journeyEngine';
-import { formatClock, stationShort } from '../utils/network';
+import { formatClock, stationShort, hopDuration } from '../utils/network';
+import { lineStyle } from '../utils/lineStyle';
 import { chennaiNow } from '../utils/timeManager';
 import { useClock } from '../clock';
 
@@ -11,17 +12,28 @@ interface LiveTrackingModalProps {
   onTripCompleted: () => void;
 }
 
-/** Scheduled time at every stop, interpolated per leg from the timetable departure/arrival. */
+/** Scheduled time at every stop: each train's departure/arrival spread over its stops by run time. */
 function stopTimes(t: PlannedTrain): { id: string; minute: number }[] {
   const ids = t.stationIds;
-  if (!t.transferAt || !t.secondLeg) {
-    return ids.map((id, i) => ({ id, minute: t.departMinute + ((t.arriveMinute - t.departMinute) * i) / Math.max(1, ids.length - 1) }));
-  }
-  const k = ids.indexOf(t.transferAt);
-  const leg1End = t.secondLeg.depart - (t.transferWaitMinutes ?? 0);
-  return ids.map((id, i) => i <= k
-    ? { id, minute: t.departMinute + ((leg1End - t.departMinute) * i) / Math.max(1, k) }
-    : { id, minute: t.secondLeg!.depart + ((t.secondLeg!.arrive - t.secondLeg!.depart) * (i - k)) / Math.max(1, ids.length - 1 - k) });
+  const legs = [
+    { from: t.boardStationId, depart: t.departMinute, arrive: t.laterLegs[0] ? t.laterLegs[0].depart - t.laterLegs[0].waitMinutes : t.arriveMinute },
+    ...t.laterLegs.map(l => ({ from: l.fromId, depart: l.depart, arrive: l.arrive })),
+  ];
+  const starts = legs.map(l => ids.indexOf(l.from));
+  const out: { id: string; minute: number }[] = [];
+  legs.forEach((leg, k) => {
+    const a = starts[k];
+    const b = k + 1 < legs.length ? starts[k + 1] : ids.length - 1;
+    const w = ids.slice(a, b).map((id, i) => hopDuration(id, ids[a + i + 1]));
+    const total = w.reduce((x, y) => x + y, 0) || 1;
+    let acc = 0;
+    for (let i = a; i <= b; i++) {
+      if (i > a) acc += w[i - a - 1];
+      if (k > 0 && i === a) continue; // the change station is listed once, at the arrival time
+      out.push({ id: ids[i], minute: leg.depart + ((leg.arrive - leg.depart) * acc) / total });
+    }
+  });
+  return out;
 }
 
 /**
@@ -54,7 +66,7 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({ bus, onClo
         <div className="pr-10">
           <span className="text-xs font-extrabold text-slate-600 uppercase tracking-widest">Your trip</span>
           <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-            <TrainFront className={`w-5 h-5 ${bus.lineColor === 'green' ? 'text-emerald-600' : 'text-[#0066B2]'}`} />
+            <TrainFront className={`w-5 h-5 ${lineStyle(bus.lineColor).text}`} />
             {bus.routeNumber} towards {bus.terminusName}
           </h2>
           <p className="text-xs text-slate-600">
@@ -68,7 +80,9 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({ bus, onClo
         <ol className="mt-4 overflow-y-auto flex-1 pr-1">
           {times.map((s, i) => {
             const done = i <= reached;
-            const isTransfer = s.id === bus.transferAt;
+            const changeIdx = bus.transferIds.indexOf(s.id);
+            const isTransfer = changeIdx >= 0;
+            const nextLeg = isTransfer ? bus.laterLegs[changeIdx] : undefined;
             const isEnd = i === 0 || i === times.length - 1;
             return (
               <li key={s.id} className="flex items-stretch gap-3">
@@ -80,7 +94,7 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({ bus, onClo
                 <div className="flex-1 py-1.5 flex items-center justify-between gap-2 text-xs">
                   <span className={`${isEnd || isTransfer ? 'font-extrabold text-slate-900' : 'text-slate-600'}`}>
                     {stationShort(s.id)}
-                    {isTransfer && bus.secondLeg && <span className="ml-1 text-xs font-bold text-amber-700 inline-flex items-center gap-0.5"><Repeat className="w-3 h-3" />change to {bus.secondLeg.runNumber}</span>}
+                    {nextLeg && <span className="ml-1 text-xs font-bold text-amber-700 inline-flex items-center gap-0.5"><Repeat className="w-3 h-3" />change to {nextLeg.runNumber}</span>}
                   </span>
                   <span className="font-mono text-slate-600">{formatClock(Math.round(s.minute))}</span>
                 </div>

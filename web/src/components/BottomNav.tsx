@@ -10,16 +10,19 @@ interface BottomNavProps {
   language?: Language;
 }
 
+export const NAV_TABS = (isTa: boolean) => [
+  { id: 'plan' as NavTab, label: isTa ? 'திட்டமிடு' : 'Plan', icon: Compass },
+  { id: 'map' as NavTab, label: isTa ? 'வரைபடம்' : 'Map', icon: Map },
+  { id: 'trends' as NavTab, label: isTa ? 'நெரிசல் போக்கு' : 'Crowd trends', icon: BarChart3 },
+];
+
+/** Phone and tablet tab bar; on wide screens the tabs live in the header instead. */
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChangeTab, language = 'en' }) => {
   const isTa = language === 'ta';
-  const tabs = [
-    { id: 'plan' as NavTab, label: isTa ? 'திட்டமிடு' : 'Plan', icon: Compass },
-    { id: 'map' as NavTab, label: isTa ? 'வரைபடம்' : 'Map', icon: Map },
-    { id: 'trends' as NavTab, label: isTa ? 'நெரிசல் போக்கு' : 'Crowd trends', icon: BarChart3 },
-  ];
+  const tabs = NAV_TABS(isTa);
 
   return (
-    <nav aria-label={isTa ? 'முக்கிய பக்கங்கள்' : 'Main'} className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+    <nav aria-label={isTa ? 'முக்கிய பக்கங்கள்' : 'Main'} className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
       <div className="max-w-md mx-auto grid grid-cols-3 gap-1">
         {tabs.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;

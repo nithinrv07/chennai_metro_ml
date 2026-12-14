@@ -13,6 +13,7 @@ import {
   stationShort, stationName, timeAt, isServiceOpen, STATION_BY_ID, stationPath,
 } from './network';
 import { forecast } from './crowdModel';
+import { platformsFor } from './stationPlatforms';
 
 export interface PlannedTrain extends BusTransit {
   departMinute: number;
@@ -25,11 +26,39 @@ export interface PlannedTrain extends BusTransit {
   transfers: number;
   transferAt?: string;
   transferWaitMinutes?: number;
-  secondLeg?: { runNumber: string; towards: string; depart: number; arrive: number; loadPct: number };
+  /** Every change station, in order (Yellow Line trips to the Blue Line need two). */
+  transferIds: string[];
+  /** The train after the first change (same as laterLegs[0]). */
+  secondLeg?: LaterLeg;
+  /** Every train after the first, in order. */
+  laterLegs: LaterLeg[];
+  /** Platform number(s) to board from (CMRL station pages); empty when unknown. */
+  boardPlatforms: number[];
   stopsCount: number;
   stationIds: string[];
   tokenFare: number;
   cardFare: number;
+}
+
+export interface LaterLeg {
+  runNumber: string;
+  towards: string;
+  line: TrainRun['line'];
+  /** Station where this train is boarded. */
+  fromId: string;
+  depart: number;
+  arrive: number;
+  /** Minutes between arriving on the previous train and this one leaving (walk + wait). */
+  waitMinutes: number;
+  loadPct: number;
+  platforms: number[];
+}
+
+/** "Central", "Vadapalani and Central" */
+export function changeList(ids: string[], lang: Language = 'en'): string {
+  const names = ids.map(stationShort);
+  if (names.length < 2) return names.join('');
+  return `${names.slice(0, -1).join(', ')} ${lang === 'ta' ? 'மற்றும்' : 'and'} ${names[names.length - 1]}`;
 }
 
 export interface TripPlan {
@@ -38,11 +67,13 @@ export interface TripPlan {
   options: JourneyOption[];
 }
 
+const LEVEL_TA: Record<string, string> = { Low: 'குறைவு', Moderate: 'மிதமானது', High: 'அதிகம்' };
+
 const COACH_NAMES = ['Coach 1 (front, women only)', 'Coach 2', 'Coach 3', 'Coach 4 (rear)'];
 const COACH_NAMES_TA = ['பெட்டி 1 (முன், பெண்கள் மட்டும்)', 'பெட்டி 2', 'பெட்டி 3', 'பெட்டி 4 (பின்)'];
 
 function lineType(run: TrainRun): MetroLineType {
-  return run.line === 'blue' ? 'Blue Line' : 'Green Line';
+  return run.line === 'blue' ? 'Blue Line' : run.line === 'yellow' ? 'Yellow Line' : 'Green Line';
 }
 
 /** Where the train is according to the timetable at `minute`. */
@@ -76,7 +107,8 @@ export function coachAdvice(coaches: number[], lang: Language = 'en'): { index: 
   };
 }
 
-function trainFromJourney(j: Journey, now: number, dayIndex: number, destId: string): PlannedTrain {
+function trainFromJourney(j: Journey, now: number, dayIndex: number, destId: string, lang: Language = 'en'): PlannedTrain {
+  const isTa = lang === 'ta';
   const legLoads = j.legs.map(leg => {
     const f = forecast(leg.fromId, dayIndex, leg.depart);
     return { f, est: estimateTrainLoad(leg.run, leg.fromId, { platformLoadPct: f.loadPct, dayIndex, minute: leg.depart }) };
@@ -85,32 +117,43 @@ function trainFromJourney(j: Journey, now: number, dayIndex: number, destId: str
   const { f, est } = legLoads[0];
   const worst = Math.max(...legLoads.map(l => l.est.loadPct));
   const level = loadLabel(worst) as CrowdLevel;
-  const advice = coachAdvice(est.coaches);
-  const second = j.legs[1];
+  const advice = coachAdvice(est.coaches, lang);
+  const later = j.legs.slice(1);
 
   const factors: BusTransit['factors'] = [
     {
-      label: 'ML platform forecast',
+      label: isTa ? 'நடைமேடை நெரிசல் கணிப்பு (ML)' : 'ML platform forecast',
       impact: f.level === 'Low' ? 'positive' : f.level === 'Moderate' ? 'neutral' : 'negative',
-      detail: `${stationShort(first.fromId)} platform predicted ${f.level} (~${f.loadPct}% load, ${f.confidence}% confidence) at ${formatClock(first.depart)}`,
+      detail: isTa
+        ? `${formatClock(first.depart)} க்கு ${stationShort(first.fromId)} நடைமேடை: ${LEVEL_TA[f.level]} (~${f.loadPct}% நெரிசல், ${f.confidence}% நம்பிக்கை)`
+        : `${stationShort(first.fromId)} platform predicted ${f.level} (~${f.loadPct}% load, ${f.confidence}% confidence) at ${formatClock(first.depart)}`,
       points: f.loadPct,
     },
     ...est.factors.map(x => ({
-      label: x.label,
+      label: isTa ? x.labelTa : x.label,
       impact: (x.effectPct < 0 ? 'positive' : x.effectPct > 0 ? 'negative' : 'neutral') as 'positive' | 'neutral' | 'negative',
-      detail: x.detail,
+      detail: isTa ? x.detailTa : x.detail,
       points: x.effectPct,
     })),
   ];
-  if (second) {
-    const l2 = legLoads[1].est.loadPct;
+  const ORDINAL = ['', 'Second', 'Third', 'Fourth'];
+  const ORDINAL_TA = ['', 'இரண்டாவது', 'மூன்றாவது', 'நான்காவது'];
+  later.forEach((leg, k) => {
+    const l2 = legLoads[k + 1].est.loadPct;
     factors.push({
-      label: `Change at ${stationShort(second.fromId)}`,
+      label: isTa ? `${stationShort(leg.fromId)} இல் மாற்றம்` : `Change at ${stationShort(leg.fromId)}`,
       impact: l2 > est.loadPct ? 'negative' : 'neutral',
-      detail: `Second train ${second.run.runNumber} towards ${stationShort(second.run.terminusId)} is estimated at ${l2}% load`,
+      detail: isTa
+        ? `${stationShort(leg.run.terminusId)} நோக்கிய ${ORDINAL_TA[k + 1]} ரயில் ${leg.run.runNumber}: ~${l2}% நெரிசல்`
+        : `${ORDINAL[k + 1]} train ${leg.run.runNumber} towards ${stationShort(leg.run.terminusId)} is estimated at ${l2}% load`,
       points: l2 - est.loadPct,
     });
-  }
+  });
+  const laterLegs: LaterLeg[] = later.map((leg, k) => ({
+    runNumber: leg.run.runNumber, towards: stationShort(leg.run.terminusId), line: leg.run.line, fromId: leg.fromId,
+    depart: leg.depart, arrive: leg.arrive, waitMinutes: leg.depart - j.legs[k].arrive, loadPct: legLoads[k + 1].est.loadPct,
+    platforms: platformsFor(leg.fromId, leg.stationIds[1], leg.run.line).map(p => p.number),
+  }));
 
   return {
     id: j.key,
@@ -149,11 +192,11 @@ function trainFromJourney(j: Journey, now: number, dayIndex: number, destId: str
     platformLevel: f.level,
     transfers: j.transfers,
     transferAt: j.transferAt,
-    transferWaitMinutes: second ? second.depart - first.arrive : undefined,
-    secondLeg: second ? {
-      runNumber: second.run.runNumber, towards: stationShort(second.run.terminusId),
-      depart: second.depart, arrive: second.arrive, loadPct: legLoads[1].est.loadPct,
-    } : undefined,
+    transferWaitMinutes: laterLegs[0]?.waitMinutes,
+    transferIds: j.transferIds,
+    secondLeg: laterLegs[0],
+    laterLegs,
+    boardPlatforms: platformsFor(first.fromId, first.stationIds[1], first.run.line).map(p => p.number),
     stopsCount: j.stopsCount,
     stationIds: j.stationIds,
     tokenFare: j.fare.token,
@@ -167,19 +210,24 @@ const OPTION_TEXT: Record<JourneyOptionType, { en: string; ta: string; badgeEn: 
   fewest_transfers: { en: 'Fewest changes', ta: 'குறைந்த மாற்றங்கள்', badgeEn: 'Simplest', badgeTa: 'எளிமையானது' },
 };
 
-/** Plan a trip and pick the fastest / least crowded / fewest-change options (merged when identical). */
+/**
+ * Plan a trip and pick the fastest / least crowded / fewest-change options (merged when identical).
+ * `walkMinutes` is how long the commuter needs to reach the platform: trains leaving before
+ * minute + walkMinutes cannot be caught and are not offered.
+ */
 export function planTrip(originId: string, destId: string, dayIndex: number, minute: number,
-  lang: Language = 'en'): TripPlan {
+  lang: Language = 'en', walkMinutes = 0): TripPlan {
   if (!STATION_BY_ID.has(originId) || !STATION_BY_ID.has(destId)) return { status: 'unknown_station', trains: [], options: [] };
   if (originId === destId) return { status: 'same_station', trains: [], options: [] };
   if (!isServiceOpen(minute)) return { status: 'closed', trains: [], options: [] };
 
-  const journeys = planJourneys(originId, destId, dayIndex, minute, 60);
+  const ready = minute + Math.max(0, walkMinutes);
+  const journeys = planJourneys(originId, destId, dayIndex, ready, 60);
   if (!journeys.length) return { status: 'no_trains', trains: [], options: [] };
-  const trains = journeys.map(j => trainFromJourney(j, minute, dayIndex, destId));
+  const trains = journeys.map(j => trainFromJourney(j, minute, dayIndex, destId, lang));
 
-  // Only consider trains leaving in the next 25 minutes when looking for a quieter one
-  const soon = trains.filter(t => t.departMinute <= minute + 25);
+  // Only consider trains leaving within 25 minutes of reaching the platform when looking for a quieter one
+  const soon = trains.filter(t => t.departMinute <= ready + 25);
   const pool = soon.length ? soon : trains;
   const fastest = [...pool].sort((a, b) => a.arriveMinute - b.arriveMinute)[0];
   const leastCrowded = [...pool].sort((a, b) => a.capacityPercentage - b.capacityPercentage
@@ -202,7 +250,8 @@ export function planTrip(originId: string, destId: string, dayIndex: number, min
     const duration = train.arriveMinute - minute;
     const transferText = train.transfers === 0
       ? (isTa ? 'நேரடி ரயில், மாற்றம் இல்லை' : 'Direct train, no change')
-      : (isTa ? `${stationShort(train.transferAt!)} இல் 1 மாற்றம்` : `1 change at ${stationShort(train.transferAt!)}`);
+      : (isTa ? `${changeList(train.transferIds, lang)} இல் ${train.transfers} மாற்றம்`
+        : `${train.transfers} change${train.transfers > 1 ? 's' : ''} at ${changeList(train.transferIds)}`);
     return {
       type: types[0],
       types,
@@ -215,7 +264,7 @@ export function planTrip(originId: string, destId: string, dayIndex: number, min
       singaraFare: `₹${train.cardFare}`,
       stopsCount: train.stopsCount,
       transferCount: train.transfers,
-      transferStationName: train.transferAt ? stationName(train.transferAt) : undefined,
+      transferStationName: train.transferIds.length ? train.transferIds.map(stationName).join(isTa ? ', ' : ' and ') : undefined,
       transferInstruction: transferText,
       train,
       crowdLevel: train.crowdLevel,
@@ -223,7 +272,8 @@ export function planTrip(originId: string, destId: string, dayIndex: number, min
       coachRecommendation: coachAdvice(train.coachLoads, lang).text,
     };
   });
-  trains.forEach(t => { t.isRecommended = t.id === options[0].train.id; });
+  const rec = recommendTrain(trains, lang);
+  trains.forEach(t => { t.isRecommended = t.id === rec?.train.id; });
   return { status: 'ok', trains, options };
 }
 
@@ -232,7 +282,7 @@ export function departureBoard(stationId: string, dayIndex: number, minute: numb
   if (!isServiceOpen(minute)) return [];
   return departuresFrom(stationId, dayIndex, minute, horizon).slice(0, 8).map(c => {
     const j: Journey = {
-      key: c.run.key, depart: c.boardAt, arrive: c.arriveAt, transfers: 0,
+      key: c.run.key, depart: c.boardAt, arrive: c.arriveAt, transfers: 0, transferIds: [],
       legs: [{ run: c.run, fromId: stationId, toId: c.run.terminusId, depart: c.boardAt, arrive: c.arriveAt,
         stationIds: c.run.stops.slice(c.run.stops.indexOf(stationId)) }],
       stationIds: c.run.stops.slice(c.run.stops.indexOf(stationId)),
@@ -253,24 +303,36 @@ export function routeStations(originId: string, destId: string) {
  * take the earliest-arriving train unless another train leaving soon is at least
  * 15 points emptier and arrives no more than 8 minutes later.
  */
-export function recommendTrain(trains: PlannedTrain[]): { train: PlannedTrain; reason: string; vs?: PlannedTrain } | null {
+export function recommendTrain(trains: PlannedTrain[], lang: Language = 'en'): { train: PlannedTrain; reason: string; vs?: PlannedTrain } | null {
   if (!trains.length) return null;
+  const isTa = lang === 'ta';
   const fastest = [...trains].sort((a, b) => a.arriveMinute - b.arriveMinute)[0];
   const quieter = trains
     .filter(t => t.arriveMinute - fastest.arriveMinute <= 8 && fastest.capacityPercentage - t.capacityPercentage >= 15)
     .sort((a, b) => a.capacityPercentage - b.capacityPercentage)[0];
   if (quieter) {
+    const pts = fastest.capacityPercentage - quieter.capacityPercentage;
+    const later = quieter.arriveMinute - fastest.arriveMinute;
     return {
       train: quieter, vs: fastest,
-      reason: `It is predicted to be ${fastest.capacityPercentage - quieter.capacityPercentage} points emptier than ${fastest.routeNumber} (${quieter.capacityPercentage}% vs ${fastest.capacityPercentage}%) and arrives only ${quieter.arriveMinute - fastest.arriveMinute} min later.`,
+      reason: isTa
+        ? `${fastest.routeNumber} ஐ விட ${pts} புள்ளிகள் குறைவான நெரிசல் (${quieter.capacityPercentage}% vs ${fastest.capacityPercentage}%) என கணிக்கப்படுகிறது; ${later} நிமிடம் மட்டுமே தாமதமாகச் சேரும்.`
+        : `It is predicted to be ${pts} points emptier than ${fastest.routeNumber} (${quieter.capacityPercentage}% vs ${fastest.capacityPercentage}%) and arrives only ${later} min later.`,
     };
   }
   const next = trains.filter(t => t.id !== fastest.id).sort((a, b) => a.arriveMinute - b.arriveMinute)[0];
-  if (!next) return { train: fastest, reason: 'It is the only train in the next hour.' };
+  if (!next) {
+    return { train: fastest, reason: isTa ? 'அடுத்த ஒரு மணி நேரத்தில் இது ஒன்றே ரயில்.' : 'It is the only train in the next hour.' };
+  }
   const loadDiff = next.capacityPercentage - fastest.capacityPercentage;
+  const gap = next.arriveMinute - fastest.arriveMinute;
+  const compare = isTa
+    ? (Math.abs(loadDiff) < 5 ? 'ஏறக்குறைய அதே நெரிசல்' : loadDiff > 0 ? `${loadDiff} புள்ளிகள் அதிக நெரிசல்` : `${-loadDiff} புள்ளிகள் மட்டுமே குறைவான நெரிசல்`)
+    : (Math.abs(loadDiff) < 5 ? 'about as crowded' : loadDiff > 0 ? `${loadDiff} points more crowded` : `only ${-loadDiff} points emptier`);
   return {
     train: fastest, vs: next,
-    reason: `It arrives first (${formatClock(fastest.arriveMinute)}). The next option, ${next.routeNumber}, arrives ${next.arriveMinute - fastest.arriveMinute} min later and is predicted ${
-      Math.abs(loadDiff) < 5 ? 'about as crowded' : loadDiff > 0 ? `${loadDiff} points more crowded` : `only ${-loadDiff} points emptier`}, which is not worth the wait.`,
+    reason: isTa
+      ? `இது முதலில் சேரும் (${formatClock(fastest.arriveMinute)}). அடுத்த ரயில் ${next.routeNumber} ${gap} நிமிடம் தாமதமாகச் சேரும், ${compare} என கணிப்பு; காத்திருப்பது பயனில்லை.`
+      : `It arrives first (${formatClock(fastest.arriveMinute)}). The next option, ${next.routeNumber}, arrives ${gap} min later and is predicted ${compare}, which is not worth the wait.`,
   };
 }
