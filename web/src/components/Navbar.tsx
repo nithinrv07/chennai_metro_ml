@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { TrainFront, Info, Settings } from 'lucide-react';
 import { Language } from '../types';
 import { NavTab, NAV_TABS } from './BottomNav';
@@ -16,9 +16,17 @@ interface NavbarProps {
 /** Compact header: brand, language switch, model info and settings (all 44px targets). */
 export const Navbar: React.FC<NavbarProps> = ({ profileName, language = 'en', onToggleLanguage, onOpenProfile, onOpenMLModal, activeTab, onChangeTab }) => {
   const isTa = language === 'ta';
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const btn = 'min-w-11 h-11 px-2.5 rounded-xl hover:bg-slate-100 text-slate-800 flex items-center justify-center gap-1.5 text-sm font-bold cursor-pointer';
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6">
+    <header data-scrolled={scrolled} className="app-header sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6">
+      <span className="scroll-progress" aria-hidden />
       <div className="max-w-2xl lg:max-w-6xl mx-auto h-14 flex items-center gap-2">
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0a7bd1] to-[#00508c] text-white flex items-center justify-center shrink-0 shadow-[0_6px_14px_-6px_rgba(0,102,178,.6)]" aria-hidden><TrainFront className="w-5 h-5" /></span>

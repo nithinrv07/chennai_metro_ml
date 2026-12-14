@@ -13,9 +13,38 @@ const WED = 2;
 const SUN = 6;
 const id = (q: string) => resolveStation(q)!.id;
 
-test('network has all 41 stations including CMBT', () => {
-  assert.equal(STATIONS.length, 41);
+test('network has all 51 stations including CMBT and the Yellow Line', () => {
+  assert.equal(STATIONS.length, 51);
   assert.ok(resolveStation('CMBT'));
+  assert.equal(LINES.yellow.length, 11);
+  assert.deepEqual(resolveStation('Vadapalani')!.lines, ['green', 'yellow']);
+});
+
+test('Yellow Line: fares from the 2026 CMRL table and the published timetable', () => {
+  assert.equal(fareBetween(id('Poonamallee Bypass'), id('Porur Junction')).token, 30);
+  assert.equal(fareBetween(id('Poonamallee Bypass'), id('Vadapalani')).token, 40);
+  // 07:00 to 21:00, every 10 min in the weekday peak, every 15 min on Sundays
+  const peak = directTrains(id('Poonamallee Bypass'), id('Vadapalani'), WED, 9 * 60, 3);
+  assert.deepEqual(peak.map(c => c.boardAt), [540, 550, 560]);
+  assert.equal(peak[0].arriveAt - peak[0].boardAt, 31);
+  assert.deepEqual(directTrains(id('Poonamallee Bypass'), id('Vadapalani'), SUN, 9 * 60, 2).map(c => c.boardAt), [540, 555]);
+  assert.equal(directTrains(id('Porur Junction'), id('Vadapalani'), WED, 6 * 60, 1, 30).length, 0);
+  assert.equal(directTrains(id('Vadapalani'), id('Porur Junction'), WED, 21 * 60 + 1, 1, 120).length, 0);
+});
+
+test('Yellow Line: journeys change at Vadapalani, and twice for the Blue Line', () => {
+  const airport = planTrip(id('Poonamallee Bypass'), id('Airport'), WED, 9 * 60);
+  assert.equal(airport.status, 'ok');
+  assert.ok(airport.trains.every(t => t.transferIds[0] === 'stop-vadapalani'));
+  const guindy = planTrip(id('Poonamallee Bypass'), id('Guindy'), WED, 9 * 60);
+  assert.equal(guindy.status, 'ok');
+  const t = guindy.trains[0];
+  assert.deepEqual(t.transferIds, ['stop-vadapalani', 'stop-alandur']);
+  assert.equal(t.laterLegs.length, 2);
+  assert.ok(t.laterLegs.every(l => l.waitMinutes >= 4));
+  assert.equal(t.stationIds[0], id('Poonamallee Bypass'));
+  assert.equal(t.stationIds[t.stationIds.length - 1], id('Guindy'));
+  assert.equal(planTrip(id('Porur Junction'), id('Guindy'), WED, 22 * 60 + 30).status, 'no_trains');
 });
 
 test('fares come from the official chart and are symmetric', () => {
@@ -141,9 +170,15 @@ test('station guide: every station has CMRL platforms and every direction maps t
     assert.ok(stationPlatforms(st.id).length > 0, st.short);
     assert.ok(getStationDetails(st.id)!.gates.length > 0, st.short);
   }
+  // CMRL's Vadapalani page only covers the Green Line; its Yellow Line platforms are not published yet
+  const unpublished = new Set(['stop-vadapalani -> stop-porur-junction']);
   for (const ids of Object.values(LINES)) ids.forEach((sid, i) => {
-    for (const next of [ids[i + 1], ids[i - 1]]) if (next) assert.ok(platformsFor(sid, next).length > 0, `${sid} -> ${next}`);
+    for (const next of [ids[i + 1], ids[i - 1]]) {
+      if (next && !unpublished.has(`${sid} -> ${next}`)) assert.ok(platformsFor(sid, next).length > 0, `${sid} -> ${next}`);
+    }
   });
+  assert.deepEqual(platformsFor(id('Porur Junction'), id('Vadapalani')).map(p => p.number), [2]);
+  assert.deepEqual(platformsFor(id('Porur Junction'), id('Porur Bypass')).map(p => p.number), [1]);
   assert.deepEqual(platformsFor(id('Guindy'), id('Little Mount')).map(p => p.number), [2]);
   assert.deepEqual(platformsFor(id('Guindy'), id('Alandur')).map(p => p.number), [1]);
   // Green Line trains running on to the Airport leave Alandur from the Green platform

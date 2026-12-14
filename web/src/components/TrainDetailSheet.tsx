@@ -8,6 +8,7 @@ import { crowdDotClass } from './HomeDashboard';
 import { platformText } from '../utils/stationPlatforms';
 import { busesAfterArrival } from '../utils/busConnections';
 import { useClock } from '../clock';
+import { lineName } from '../utils/lineStyle';
 
 interface TrainDetailSheetProps {
   plan: TripPlan;
@@ -115,7 +116,7 @@ export const TrainDetailSheet: React.FC<TrainDetailSheetProps> = ({ plan, train,
         trains: plan.trains.map(t => ({
           run: t.routeNumber, towards: t.terminusName, leaves: formatClock(t.departMinute), arrives: formatClock(t.arriveMinute),
           predictedLoadPct: t.capacityPercentage, crowd: t.crowdLevel, boardingChancePct: t.boardingProbability, estFreeSeats: t.seatsAvailable,
-          coachLoadsPct: t.coachLoads, changeAt: t.transferAt ? stationShort(t.transferAt) : null, tokenFare: t.tokenFare, cardFare: t.cardFare,
+          coachLoadsPct: t.coachLoads, changeAt: t.transferIds.length ? t.transferIds.map(stationShort).join(', ') : null, tokenFare: t.tokenFare, cardFare: t.cardFare,
         })),
       };
       const res = await fetch('/api/coach/advise', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, context }) });
@@ -127,7 +128,7 @@ export const TrainDetailSheet: React.FC<TrainDetailSheetProps> = ({ plan, train,
     }
   };
 
-  const boardPf = platformText(train.boardPlatforms.map(n => ({ number: n, towards: '', line: 'blue' as const })), language);
+  const boardPf = platformText(train.boardPlatforms.map(n => ({ number: n, towards: '', line: train.lineColor ?? 'blue' })), language);
   const steps: { icon: React.ReactNode; text: string; action?: { label: string; run: () => void } }[] = [
     { icon: <MapPin className="w-4 h-4" />,
       text: boardPf
@@ -137,13 +138,14 @@ export const TrainDetailSheet: React.FC<TrainDetailSheetProps> = ({ plan, train,
     { icon: <Armchair className="w-4 h-4" />, text: best.text },
     { icon: <TrainFront className="w-4 h-4" />, text: tr(`Board ${train.routeNumber} at ${formatClock(train.departMinute)}`, `${formatClock(train.departMinute)} க்கு ${train.routeNumber} இல் ஏறவும்`) },
   ];
-  if (train.secondLeg && train.transferAt) {
+  train.laterLegs.forEach(leg => {
+    const pf = leg.platforms.length ? platformText(leg.platforms.map(n => ({ number: n, towards: '', line: leg.line })), language) : null;
     steps.push({ icon: <Repeat className="w-4 h-4" />, text: tr(
-      `Change at ${stationShort(train.transferAt)}: ${train.secondLeg.runNumber} towards ${train.secondLeg.towards} at ${formatClock(train.secondLeg.depart)} (${train.transferWaitMinutes} min to walk and wait)`,
-      `${stationShort(train.transferAt)} இல் ${formatClock(train.secondLeg.depart)} க்கு ${train.secondLeg.towards} நோக்கிய ${train.secondLeg.runNumber} க்கு மாறவும் (நடக்கவும் காத்திருக்கவும் ${train.transferWaitMinutes} நிமிடம்)`)
-      + (train.secondLeg.platforms.length ? ` · ${platformText(train.secondLeg.platforms.map(n => ({ number: n, towards: '', line: 'blue' as const })), language)}` : ''),
-      action: onOpenGuide ? { label: tr('Platforms here', 'இங்குள்ள நடைமேடைகள்'), run: () => onOpenGuide(train.transferAt!, 'board', train.secondLeg!.platforms) } : undefined });
-  }
+      `Change at ${stationShort(leg.fromId)} to the ${lineName(leg.line, false)}: ${leg.runNumber} towards ${leg.towards} at ${formatClock(leg.depart)} (${leg.waitMinutes} min to walk and wait)`,
+      `${stationShort(leg.fromId)} இல் ${lineName(leg.line, true)}க்கு மாறவும்: ${formatClock(leg.depart)} க்கு ${leg.towards} நோக்கிய ${leg.runNumber} (நடக்கவும் காத்திருக்கவும் ${leg.waitMinutes} நிமிடம்)`)
+      + (pf ? ` · ${pf}` : ''),
+      action: onOpenGuide ? { label: tr('Platforms here', 'இங்குள்ள நடைமேடைகள்'), run: () => onOpenGuide(leg.fromId, 'board', leg.platforms) } : undefined });
+  });
   steps.push({ icon: <CreditCard className="w-4 h-4" />, text: tr(`Fare ₹${train.tokenFare} token, ₹${train.cardFare} with Singara Chennai card or QR`, `கட்டணம் ₹${train.tokenFare} (கார்டு/QR ₹${train.cardFare})`) });
   steps.push({ icon: <Flag className="w-4 h-4" />, text: tr(`Arrive at ${dest?.short} at ${formatClock(train.arriveMinute)}`, `${formatClock(train.arriveMinute)} க்கு ${dest?.short} சேருவீர்கள்`),
     action: onOpenGuide && dest ? { label: tr('Which exit?', 'எந்த வெளியேறும் வழி?'), run: () => onOpenGuide(dest.id, 'exit', undefined, train.arriveMinute) } : undefined });

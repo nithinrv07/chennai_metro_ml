@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { ArrowLeftRight, Flag, MapPin, Search, TrainFront, Clock, CreditCard, Repeat, Layers, DoorOpen } from 'lucide-react';
 import { RouteStop } from '../types';
 import { ALL_METRO_STATIONS, stopById } from '../data/transitData';
-import { LINES, INTERCHANGES, resolveStation, stationShort, formatClock, fareBetween } from '../utils/network';
+import { LINES, LineId, INTERCHANGES, resolveStation, stationShort, formatClock, fareBetween, STATION_BY_ID } from '../utils/network';
+import { lineStyle } from '../utils/lineStyle';
 import { TripPlan, departureBoard, routeStations } from '../utils/journeyEngine';
 import { forecast } from '../utils/crowdModel';
 import { useClock } from '../clock';
@@ -22,8 +23,10 @@ interface MetroNetworkMapProps {
 
 // ---------------------------------------------------------------------------
 // Schematic layout. Blue Line runs top (Wimco Nagar) to bottom (Airport) on the
-// right; Green Line loops west from Central to Alandur. Labels sit on the outer
-// side of each line with fixed spacing so they never overlap, on any screen.
+// right; Green Line loops west from Central to Alandur. The Yellow Line leaves
+// Vadapalani westwards and runs down the left edge to Poonamallee (its non-stop
+// run past unopened stations is dashed). Labels sit on the outer side of each
+// line with fixed spacing so they never overlap, on any screen.
 // ---------------------------------------------------------------------------
 // Spacing keeps every station's touch area at least ~24 CSS px on a 360 px phone.
 const W = 470;
@@ -33,10 +36,15 @@ const STEP = 32;
 const STEP_CORE = 46; // Central to Alandur: room for the 14 Green Line stations alongside
 const TOP = 24;
 const FONT = 13;
+const YELLOW_X = 34;
 
 type Pt = { x: number; y: number; side: 'left' | 'right' };
 
-function buildLayout(): { pos: Map<string, Pt>; height: number; greenPath: string; bluePath: string } {
+/** Corner points drawn between two stations whose segment is not a straight line. */
+const ELBOWS = new Map<string, { x: number; y: number }[]>();
+const elbowKey = (a: string, b: string) => `${a}|${b}`;
+
+function buildLayout(): { pos: Map<string, Pt>; height: number; greenPath: string; bluePath: string; yellowPath: string; yellowGapPath: string } {
   const pos = new Map<string, Pt>();
   const iCentral = LINES.blue.indexOf('stop-central');
   const iAlandurBlue = LINES.blue.indexOf('stop-alandur');
@@ -56,10 +64,26 @@ function buildLayout(): { pos: Map<string, Pt>; height: number; greenPath: strin
   // Beyond Alandur (St. Thomas Mount), below-left of Alandur
   green.slice(iAlandur + 1).forEach((id, k) => pos.set(id, { x: BLUE_X - 80, y: alandur.y + 40 + k * STEP, side: 'left' }));
 
+  // Yellow Line: Vadapalani -> (non-stop) -> Porur Junction ... Poonamallee Bypass, drawn from the
+  // top of the left edge downwards, below the Green Line labels.
+  const yellow = [...LINES.yellow].reverse(); // Vadapalani first
+  const vada = pos.get('stop-vadapalani')!;
+  const lowestLeftLabel = Math.max(...green.slice(1).map(id => pos.get(id)!.y));
+  let yy = lowestLeftLabel + 40;
+  yellow.slice(1).forEach((id, k) => { if (k > 0) yy += STEP; pos.set(id, { x: YELLOW_X, y: yy, side: 'right' }); });
+  const first = pos.get(yellow[1])!;
+  const corner1 = { x: vada.x - 22, y: vada.y };
+  const corner2 = { x: YELLOW_X, y: vada.y + 22 };
+  const gapPts = [vada, corner1, corner2, first];
+  ELBOWS.set(elbowKey('stop-vadapalani', yellow[1]), [corner1, corner2]);
+  ELBOWS.set(elbowKey(yellow[1], 'stop-vadapalani'), [corner2, corner1]);
+  const yellowGapPath = gapPts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
+  const yellowPath = yellow.slice(1).map((id, i) => `${i ? 'L' : 'M'}${pos.get(id)!.x},${pos.get(id)!.y}`).join(' ');
+
   const bluePath = LINES.blue.map((id, i) => `${i ? 'L' : 'M'}${pos.get(id)!.x},${pos.get(id)!.y}`).join(' ');
   const greenPath = green.map((id, i) => `${i ? 'L' : 'M'}${pos.get(id)!.x},${pos.get(id)!.y}`).join(' ');
   const height = Math.max(...[...pos.values()].map(p => p.y)) + TOP;
-  return { pos, height, greenPath, bluePath };
+  return { pos, height, greenPath, bluePath, yellowPath, yellowGapPath };
 }
 
 const LAYOUT = buildLayout();
@@ -69,10 +93,16 @@ const MAP_LABEL: Record<string, string> = {
   'stop-sir-theagaraya': 'Theagaraya College',
   'stop-pachaiyappas': "Pachaiyappa's",
   'stop-tiruvottriyur-theradi': 'Tiruvottriyur Ther.',
+  'stop-poonamallee-gh': 'Poonamallee Govt Hosp.',
 };
 
-function segmentLine(a: string, b: string): 'blue' | 'green' {
-  for (const line of ['green', 'blue'] as const) {
+/** Station-to-station points including any corner, for drawing a route segment. */
+function segmentPoints(a: string, b: string) {
+  return [LAYOUT.pos.get(a)!, ...(ELBOWS.get(elbowKey(a, b)) ?? []), LAYOUT.pos.get(b)!];
+}
+
+function segmentLine(a: string, b: string): LineId {
+  for (const line of ['green', 'blue', 'yellow'] as const) {
     const seq = LINES[line];
     const i = seq.indexOf(a);
     const j = seq.indexOf(b);
@@ -92,14 +122,16 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
   // stops and fare here always match the Plan and My Trip tabs.
   const best = plan.status === 'ok' ? plan.trains.find(t => t.id === plan.options[0]?.train.id) ?? plan.trains[0] : undefined;
   const route = useMemo(() => {
-    if (best) return { stationIds: best.stationIds, transferAt: best.transferAt };
+    if (best) return { stationIds: best.stationIds, transferIds: best.transferIds };
     if (dest && dest.id !== currentStop.id) return routeStations(currentStop.id, dest.id);
-    return { stationIds: [] as string[], transferAt: undefined };
+    return { stationIds: [] as string[], transferIds: [] as string[] };
   }, [best, dest, currentStop.id]);
   const onRoute = new Set(route.stationIds);
   const fare = dest && dest.id !== currentStop.id ? fareBetween(currentStop.id, dest.id) : null;
 
-  const routePath = route.stationIds.map((id, i) => `${i ? 'L' : 'M'}${LAYOUT.pos.get(id)!.x},${LAYOUT.pos.get(id)!.y}`).join(' ');
+  const routePath = route.stationIds.length ? route.stationIds.slice(1)
+    .reduce((pts, id, i) => [...pts, ...segmentPoints(route.stationIds[i], id).slice(1)], [LAYOUT.pos.get(route.stationIds[0])!] as { x: number; y: number }[])
+    .map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ') : '';
   const routeColorSegments = route.stationIds.slice(1).map((id, i) => ({ a: route.stationIds[i], b: id, line: segmentLine(route.stationIds[i], id) }));
 
   const loads = useMemo(() => new Map(ALL_METRO_STATIONS.map(s => [s.id, forecast(s.id, clock.dayIndex, clock.minute)])),
@@ -160,7 +192,7 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
             </div>
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
               <div className="text-xs font-bold text-slate-600 uppercase flex items-center gap-1"><Repeat className="w-3 h-3" />Change</div>
-              <div className="text-sm font-extrabold text-slate-900 pt-1">{route.transferAt ? stationShort(route.transferAt) : 'None'}</div>
+              <div className="text-sm font-extrabold text-slate-900 pt-1">{route.transferIds.length ? route.transferIds.map(stationShort).join(', ') : 'None'}</div>
             </div>
           </div>
         ) : (
@@ -195,11 +227,15 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
         <svg viewBox={`0 0 ${W} ${LAYOUT.height}`} className="w-full max-w-lg mx-auto block" role="img" aria-label="Chennai Metro network map">
           <path d={LAYOUT.bluePath} stroke="#0066B2" strokeWidth={6} fill="none" strokeLinejoin="round" opacity={route.stationIds.length ? 0.25 : 1} />
           <path d={LAYOUT.greenPath} stroke="#059669" strokeWidth={6} fill="none" strokeLinejoin="round" opacity={route.stationIds.length ? 0.25 : 1} />
-          {routeColorSegments.map(s => {
-            const a = LAYOUT.pos.get(s.a)!;
-            const b = LAYOUT.pos.get(s.b)!;
-            return <line key={`${s.a}-${s.b}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={s.line === 'blue' ? '#0066B2' : '#059669'} strokeWidth={8} strokeLinecap="round" />;
-          })}
+          <path d={LAYOUT.yellowPath} stroke={lineStyle('yellow').hex} strokeWidth={6} fill="none" strokeLinejoin="round" opacity={route.stationIds.length ? 0.3 : 1} />
+          <path d={LAYOUT.yellowGapPath} stroke={lineStyle('yellow').hex} strokeWidth={6} fill="none" strokeLinejoin="round" strokeDasharray="10 7" opacity={route.stationIds.length ? 0.3 : 1} />
+          <text x={YELLOW_X + 12} y={(LAYOUT.pos.get('stop-vadapalani')!.y + LAYOUT.pos.get('stop-porur-junction')!.y) / 2 + 12} fontSize={11} fontWeight={700} fill="#92400e">
+            non-stop
+          </text>
+          {routeColorSegments.map((s, i) => (
+            <path key={`${s.a}-${s.b}`} pathLength={1} style={{ animationDelay: `${i * 30}ms` }} d={segmentPoints(s.a, s.b).map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ')}
+              stroke={lineStyle(s.line).hex} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" fill="none" className="route-draw" />
+          ))}
           {routePath && <path d={routePath} stroke="white" strokeWidth={2} fill="none" strokeDasharray="2 6" strokeLinecap="round" />}
 
           {ALL_METRO_STATIONS.map(s => {
@@ -216,7 +252,7 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
             return (
               <g key={s.id} onClick={() => setSelectedId(s.id)} className="cursor-pointer" opacity={dim ? 0.45 : 1}>
                 <rect x={p.side === 'right' || isX ? p.x - 14 : p.x - 160} y={p.y - 14} width={174} height={28} fill="transparent" />
-                <circle cx={p.x} cy={p.y} r={isX ? 8 : 5.5} fill={fill} stroke={isX ? '#0f172a' : p.side === 'right' ? '#0066B2' : '#059669'} strokeWidth={isX ? 3 : 2.5} />
+                <circle cx={p.x} cy={p.y} r={isX ? 8 : 5.5} fill={fill} stroke={isX ? '#0f172a' : lineStyle(STATION_BY_ID.get(s.id)?.lines[0]).hex} strokeWidth={isX ? 3 : 2.5} />
                 {(isStart || isEnd) && <circle cx={p.x} cy={p.y} r={12} fill="none" stroke={isStart ? '#0066B2' : '#0f172a'} strokeWidth={2.5} />}
                 {isSel && <circle cx={p.x} cy={p.y} r={15} fill="none" stroke="#f59e0b" strokeWidth={2} strokeDasharray="3 3" />}
                 <text x={labelX} y={p.y + 4.5} textAnchor={p.side === 'right' || isX ? 'start' : 'end'} fontSize={FONT}
@@ -231,6 +267,7 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-slate-600 justify-center">
           <span className="flex items-center gap-1"><span className="w-4 h-1.5 rounded bg-[#0066B2]" />Blue Line</span>
           <span className="flex items-center gap-1"><span className="w-4 h-1.5 rounded bg-emerald-600" />Green Line</span>
+          <span className="flex items-center gap-1"><span className="w-4 h-1.5 rounded bg-[#F2B705]" />Yellow Line</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full border-[3px] border-slate-900" />Interchange</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full border-2 border-[#0066B2]" />Start</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full border-2 border-slate-900" />Destination</span>
@@ -279,7 +316,7 @@ export const MetroNetworkMap: React.FC<MetroNetworkMapProps> = ({ currentStop, d
             {board.map(t => (
               <li key={t.id} className="py-2 flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 min-w-0">
-                  <TrainFront className={`w-3.5 h-3.5 shrink-0 ${t.lineColor === 'green' ? 'text-emerald-600' : 'text-[#0066B2]'}`} />
+                  <TrainFront className={`w-3.5 h-3.5 shrink-0 ${lineStyle(t.lineColor).text}`} />
                   <span className="font-mono font-bold">{t.routeNumber}</span>
                   <span className="text-slate-600 truncate">to {t.terminusName}</span>
                 </span>

@@ -8,7 +8,7 @@
  */
 import network from '../data/network.json';
 
-export type LineId = 'blue' | 'green';
+export type LineId = 'blue' | 'green' | 'yellow';
 export type DayType = 'weekday' | 'saturday' | 'sunday';
 export type StationKind = 'residential' | 'cbd' | 'hub' | 'leisure';
 
@@ -47,6 +47,21 @@ const STATION_INDEX = new Map(STATIONS.map((s, i) => [s.id, i]));
 export const INTERCHANGES: string[] = network.interchanges;
 const INTERCHANGE_WALK: Record<string, number> = network.interchangeWalkMinutes;
 const RUN_MINUTES: Record<LineId, number> = network.runMinutesPerHop as Record<LineId, number>;
+/** Hops whose run time differs from the line average, keyed "a|b" (either direction). */
+const HOP_MINUTES: Record<string, number> = (network as { hopMinutes?: Record<string, number> }).hopMinutes ?? {};
+
+function hopMinutes(line: LineId, a: string, b: string): number {
+  return HOP_MINUTES[`${a}|${b}`] ?? HOP_MINUTES[`${b}|${a}`] ?? RUN_MINUTES[line];
+}
+
+/** Scheduled minutes between two adjacent stations on any line (for spreading times along a trip). */
+export function hopDuration(a: string, b: string): number {
+  const line = (Object.keys(LINES) as LineId[]).find(l => {
+    const i = LINES[l].indexOf(a), j = LINES[l].indexOf(b);
+    return i >= 0 && j >= 0 && Math.abs(i - j) === 1;
+  }) ?? 'blue';
+  return hopMinutes(line, a, b);
+}
 export const SERVICE_OPEN_MIN: number = network.serviceHours.open;
 export const SERVICE_CLOSE_MIN: number = network.serviceHours.close;
 export const CARD_DISCOUNT_PCT: number = network.cardDiscountPct;
@@ -228,7 +243,7 @@ export function timeAt(run: TrainRun, stationId: string): number | undefined {
   const idx = run.stops.indexOf(stationId);
   if (idx < 0) return undefined;
   let t = run.originDeparture;
-  for (let i = 0; i < idx; i++) t += RUN_MINUTES[hopLine(run, i)];
+  for (let i = 0; i < idx; i++) t += hopMinutes(hopLine(run, i), run.stops[i], run.stops[i + 1]);
   return Math.round(t);
 }
 
@@ -291,7 +306,10 @@ export interface Journey {
   depart: number;
   arrive: number;
   transfers: number;
+  /** First change station (kept for screens that show one change). */
   transferAt?: string;
+  /** Every change station in order. */
+  transferIds: string[];
   /** Stations travelled through, origin and destination included. */
   stationIds: string[];
   stopsCount: number;
@@ -313,16 +331,23 @@ function makeJourney(legs: JourneyLeg[], fromId: string, toId: string): Journey 
     arrive: legs[legs.length - 1].arrive,
     transfers: legs.length - 1,
     transferAt: legs.length > 1 ? legs[0].toId : undefined,
+    transferIds: legs.slice(0, -1).map(l => l.toId),
     stationIds,
     stopsCount: stationIds.length - 1,
     fare: fareBetween(fromId, toId),
   };
 }
 
+/** True when two consecutive legs are on different trains of different services (a real change). */
+function isChange(a: Candidate, b: Candidate): boolean {
+  return !(b.run.line === a.run.line && b.run.serviceId === a.run.serviceId);
+}
+
 /**
- * Plan journeys leaving at or after `nowMinute`: direct trains plus one-change
- * options via Central or Alandur. Slow transfer options that are beaten by a
- * direct train are dropped.
+ * Plan journeys leaving at or after `nowMinute`: direct trains, one-change options via an
+ * interchange (Central, Alandur, Vadapalani) and, only when no direct or one-change train
+ * exists (e.g. Yellow Line to the Blue Line), two-change options. Slow transfer options that
+ * are beaten by a simpler one are dropped.
  */
 export function planJourneys(fromId: string, toId: string, dayIndex: number, nowMinute: number,
   horizon = 60): Journey[] {
@@ -337,16 +362,32 @@ export function planJourneys(fromId: string, toId: string, dayIndex: number, now
       const second = directTrains(x, toId, dayIndex, first.arriveAt + walk, 1, 45)[0];
       if (!second) continue;
       // A change must switch line; staying on the same corridor means a direct train exists.
-      if (second.run.line === first.run.line && second.run.serviceId === first.run.serviceId) continue;
+      if (!isChange(first, second)) continue;
       journeys.push(makeJourney([legOf(first, fromId, x), legOf(second, x, toId)], fromId, toId));
     }
   }
 
-  const bestDirectArrive = Math.min(...journeys.filter(j => j.transfers === 0).map(j => j.arrive));
+  if (!journeys.length) {
+    for (const x of INTERCHANGES) {
+      if (x === fromId || x === toId) continue;
+      for (const first of directTrains(fromId, x, dayIndex, nowMinute, 2, horizon)) {
+        for (const y of INTERCHANGES) {
+          if (y === x || y === fromId || y === toId) continue;
+          const second = directTrains(x, y, dayIndex, first.arriveAt + (INTERCHANGE_WALK[x] ?? 5), 1, 45)[0];
+          if (!second || !isChange(first, second)) continue;
+          const third = directTrains(y, toId, dayIndex, second.arriveAt + (INTERCHANGE_WALK[y] ?? 5), 1, 45)[0];
+          if (!third || !isChange(second, third)) continue;
+          journeys.push(makeJourney([legOf(first, fromId, x), legOf(second, x, y), legOf(third, y, toId)], fromId, toId));
+        }
+      }
+    }
+  }
+
+  // A change is only worth offering if it beats the best simpler journey by a few minutes
+  const bestArrive = (n: number) => Math.min(...journeys.filter(j => j.transfers < n).map(j => j.arrive));
   const unique = new Map<string, Journey>();
   for (const j of journeys) {
-    // A change is only worth offering if it beats the best direct train by a few minutes
-    if (j.transfers > 0 && j.arrive >= bestDirectArrive - 2) continue;
+    if (j.transfers > 0 && j.arrive >= bestArrive(j.transfers) - 2) continue;
     if (!unique.has(j.key)) unique.set(j.key, j);
   }
   const all = [...unique.values()];
@@ -358,24 +399,47 @@ export function planJourneys(fromId: string, toId: string, dayIndex: number, now
 }
 
 /** Shortest station path on the map, ignoring the timetable (used for drawing routes). */
-export function stationPath(fromId: string, toId: string): { stationIds: string[]; transferAt?: string } {
-  const sameLine = (Object.keys(LINES) as LineId[]).find(l => LINES[l].includes(fromId) && LINES[l].includes(toId));
-  const slice = (line: LineId, a: string, b: string) => {
-    const seq = LINES[line];
-    const i = seq.indexOf(a);
-    const j = seq.indexOf(b);
-    return i <= j ? seq.slice(i, j + 1) : seq.slice(j, i + 1).reverse();
-  };
-  if (fromId === toId) return { stationIds: [fromId] };
-  if (sameLine) return { stationIds: slice(sameLine, fromId, toId) };
-  const fromLine: LineId = LINES.blue.includes(fromId) ? 'blue' : 'green';
-  const toLine: LineId = fromLine === 'blue' ? 'green' : 'blue';
-  let best: { stationIds: string[]; transferAt: string } | null = null;
-  for (const x of INTERCHANGES) {
-    const ids = [...slice(fromLine, fromId, x), ...slice(toLine, x, toId).slice(1)];
-    if (!best || ids.length < best.stationIds.length) best = { stationIds: ids, transferAt: x };
+export function stationPath(fromId: string, toId: string): { stationIds: string[]; transferAt?: string; transferIds: string[] } {
+  if (fromId === toId) return { stationIds: [fromId], transferIds: [] };
+  // Dijkstra over (station, line) states: a hop costs 1, changing line costs 4 stops' worth.
+  const CHANGE_COST = 4;
+  const lines = Object.keys(LINES) as LineId[];
+  type State = { id: string; line: LineId };
+  const key = (st: State) => `${st.id}@${st.line}`;
+  const dist = new Map<string, number>();
+  const prev = new Map<string, State | null>();
+  const queue: [number, State][] = [];
+  for (const line of lines) {
+    if (!LINES[line].includes(fromId)) continue;
+    const st = { id: fromId, line };
+    dist.set(key(st), 0); prev.set(key(st), null); queue.push([0, st]);
   }
-  return best!;
+  let goal: State | null = null;
+  while (queue.length) {
+    queue.sort((a, b) => a[0] - b[0]);
+    const [d, st] = queue.shift()!;
+    if (d > (dist.get(key(st)) ?? Infinity)) continue;
+    if (st.id === toId) { goal = st; break; }
+    const seq = LINES[st.line];
+    const i = seq.indexOf(st.id);
+    const moves: [State, number][] = [];
+    for (const j of [i - 1, i + 1]) if (j >= 0 && j < seq.length) moves.push([{ id: seq[j], line: st.line }, 1]);
+    for (const other of lines) if (other !== st.line && LINES[other].includes(st.id)) moves.push([{ id: st.id, line: other }, CHANGE_COST]);
+    for (const [next, cost] of moves) {
+      const nd = d + cost;
+      if (nd < (dist.get(key(next)) ?? Infinity)) { dist.set(key(next), nd); prev.set(key(next), st); queue.push([nd, next]); }
+    }
+  }
+  if (!goal) return { stationIds: [], transferIds: [] };
+  const states: State[] = [];
+  for (let st: State | null = goal; st; st = prev.get(key(st)) ?? null) states.unshift(st);
+  const stationIds: string[] = [];
+  const transferIds: string[] = [];
+  states.forEach((st, i) => {
+    if (stationIds[stationIds.length - 1] !== st.id) stationIds.push(st.id);
+    else if (i > 0 && states[i - 1].line !== st.line && st.id !== fromId) transferIds.push(st.id);
+  });
+  return { stationIds, transferAt: transferIds[0], transferIds };
 }
 
 // ---------------------------------------------------------------------------
@@ -413,7 +477,9 @@ export function estimateTrainLoad(run: TrainRun, boardId: string, input: TrainLo
 
   // 1. Flow direction: towards the city core in the morning rush, away from it in the evening rush
   const ahead = run.stops.slice(run.stops.indexOf(boardId) + 1);
-  const towardsCore = ahead.some(s => CITY_CORE.has(s)) && !CITY_CORE.has(boardId);
+  // Yellow Line trains turn back at Vadapalani, where riders change for the city centre
+  const towardsCore = (ahead.some(s => CITY_CORE.has(s)) || (run.line === 'yellow' && run.terminusId === 'stop-vadapalani'))
+    && !CITY_CORE.has(boardId);
   let direction = 1;
   if (dayIndex < 5 && !CITY_CORE.has(boardId)) {
     if (hour >= 7 && hour < 11.5) direction = towardsCore ? 1.15 : 0.8;

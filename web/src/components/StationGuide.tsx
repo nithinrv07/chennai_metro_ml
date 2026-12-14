@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Search, Accessibility, ArrowUpDown, Footprints, ParkingSquare, MoveVertical, DoorOpen, Ticket, TrainFront, ExternalLink, Bus, TramFront, Plane } from 'lucide-react';
 import { Language } from '../types';
 import { stationName, stationShort, STATION_BY_ID, formatClock } from '../utils/network';
 import { stationPlatforms, platformLabel, LAYOUT_RETRIEVED } from '../utils/stationPlatforms';
 import { feederRoutes, connectionsAt, nextDepartures, serviceSpan, BUS_SOURCE, BUS_WORDS, FeederRoute } from '../utils/busConnections';
 import { useClock } from '../clock';
+import { lineStyle, lineName } from '../utils/lineStyle';
+import { StationMap } from './StationMap';
 import { getStationDetails, gatesFor, hasDetails, isStepFree, Gate, LiftOrEscalator } from '../utils/stationDetails';
 
 export type GuideMode = 'board' | 'exit' | 'browse';
@@ -20,9 +22,7 @@ interface StationGuideProps {
   onClose: () => void;
 }
 
-const lineClasses = (line: 'blue' | 'green') => (line === 'green'
-  ? { bar: 'bg-emerald-600', soft: 'bg-emerald-50 border-emerald-200', text: 'text-emerald-800' }
-  : { bar: 'bg-[#0066B2]', soft: 'bg-blue-50 border-blue-200', text: 'text-[#0066B2]' });
+const lineClasses = lineStyle;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -106,6 +106,7 @@ export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'b
   const matches = useMemo(() => gatesFor(stationId, query), [stationId, query]);
   const gates = details?.gates ?? [];
   const [selected, setSelected] = useState<string | null>(null);
+  const gateRef = useRef<HTMLDivElement>(null);
   const active = gates.find(g => g.gate === selected) ?? (query ? matches[0] : undefined) ?? gates.find(hasDetails) ?? gates[0];
 
   useEffect(() => {
@@ -196,7 +197,7 @@ export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'b
         <header className="sticky top-0 z-10 bg-white/95 backdrop-blur px-5 pt-4 pb-3 border-b border-slate-100 flex items-start gap-3">
           <div className="flex-1 min-w-0">
             <p className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
-              {lines.map(l => <span key={l} className={`w-2.5 h-2.5 rounded-full ${lineClasses(l as 'blue' | 'green').bar}`} aria-hidden />)}
+              {lines.map(l => <span key={l} className={`w-2.5 h-2.5 rounded-full ${lineClasses(l).bar}`} aria-hidden />)}
               {subtitle}
             </p>
             <h2 id="guide-title" className="text-lg font-extrabold text-slate-900 leading-tight">{stationShort(stationId)}</h2>
@@ -209,6 +210,10 @@ export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'b
 
         <div className="p-5">
           {mode === 'exit' && busSection}
+          <StationMap stationName={stationName(stationId)} gates={gates} lifts={lifts} platforms={platforms}
+            highlightPlatforms={highlightPlatforms} activeGate={active?.gate} tr={tr}
+            flow={mode === 'exit' ? 'out' : mode === 'board' ? 'in' : 'none'}
+            onSelectGate={g => { setQuery(''); setSelected(g); gateRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }} />
           {/* Street level */}
           {level('G', tr('Street level: entry & exit gates', 'தெரு நிலை: நுழைவு & வெளியேறும் வாயில்கள்'), <DoorOpen className="w-4 h-4 text-[#0066B2]" aria-hidden />, <>
             {gates.length > 1 && (
@@ -259,7 +264,7 @@ export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'b
                   })}
                 </div>
                 {active && (
-                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div ref={gateRef} key={active.gate} className="animate-fade-up scroll-mt-24 p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                     <p className="text-sm font-extrabold text-slate-900">{tr(`Gate ${active.gate} leads to`, `வாயில் ${active.gate} செல்லும் இடங்கள்`)}</p>
                     {active.landmarks.length ? (
                       <ul className="text-sm text-slate-800 grid sm:grid-cols-2 gap-x-4 gap-y-1">
@@ -307,7 +312,7 @@ export const StationGuide: React.FC<StationGuideProps> = ({ stationId, mode = 'b
                       <span className={`absolute left-0 top-0 bottom-0 w-1.5 ${c.bar}`} aria-hidden />
                       <div className="flex items-baseline gap-2">
                         <span className="text-3xl font-extrabold text-slate-900 font-mono leading-none">{p.number}</span>
-                        <span className={`text-xs font-bold ${c.text}`}>{p.line === 'green' ? tr('Green Line', 'பச்சை வழி') : tr('Blue Line', 'நீல வழி')}</span>
+                        <span className={`text-xs font-bold ${c.text}`}>{lineName(p.line, isTa)}</span>
                       </div>
                       <p className="text-sm font-semibold text-slate-800 mt-1">{tr('Towards', 'நோக்கி')} {platformLabel(p.towards)}</p>
                       {yours && <p className="mt-1 text-xs font-extrabold text-amber-900">{tr('Your train', 'உங்கள் ரயில்')}</p>}

@@ -50,4 +50,6 @@ export const POPULAR_DESTINATIONS: { id: string; label: string; stationId: strin
   { id: 'dest-olympia', label: 'Ekkattuthangal (Olympia Tech Park)', stationId: 'stop-ekkattuthangal', category: 'IT offices' },
   { id: 'dest-stm', label: 'St. Thomas Mount suburban rail', stationId: 'stop-st-thomas-mount', category: 'Rail interchange' },
   { id: 'dest-wimco', label: 'Wimco Nagar (north terminal)', stationId: 'stop-wimco-nagar-depot', category: 'Terminal' },
+  { id: 'dest-porur', label: 'Porur junction', stationId: 'stop-porur-junction', category: 'Commercial' },
+  { id: 'dest-poonamallee', label: 'Poonamallee bus stand', stationId: 'stop-poonamallee-bus-stand', category: 'Bus terminus' },
 ];

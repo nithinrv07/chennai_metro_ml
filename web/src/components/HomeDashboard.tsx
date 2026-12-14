@@ -3,7 +3,8 @@ import {
   ArrowUpDown, DoorOpen, ChevronDown, ChevronRight, Clock, CreditCard, Info, Map as MapIcon, Repeat, Armchair, TrainFront,
 } from 'lucide-react';
 import { RouteStop, Language, CrowdLevel, JourneyOptionType } from '../types';
-import { TripPlan, PlannedTrain, coachAdvice, recommendTrain } from '../utils/journeyEngine';
+import { TripPlan, PlannedTrain, coachAdvice, recommendTrain, changeList } from '../utils/journeyEngine';
+import { lineStyle, lineName } from '../utils/lineStyle';
 import { formatClock, stationShort, resolveStation } from '../utils/network';
 import { getCrowdAccessibleLabel } from '../utils/translations';
 import { useClock } from '../clock';
@@ -67,7 +68,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
   return (
     <div className="pb-28 lg:pb-10 max-w-2xl lg:max-w-6xl mx-auto grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-6 lg:items-start">
-      <div className="space-y-4 min-w-0">
+      <div className="space-y-4 min-w-0 stagger">
       {/* Where and when */}
       <section className="card p-3" aria-label={tr('Your trip', 'உங்கள் பயணம்')}>
         <div className="flex items-stretch gap-2">
@@ -129,12 +130,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
         </section>
       ) : (
-        <section className="card overflow-hidden animate-fade-up" aria-labelledby="answer-title">
-          <div className={`px-4 sm:px-5 pt-4 pb-4 text-white bg-gradient-to-br ${rec.train.lineColor === 'green' ? 'from-emerald-600 to-emerald-800' : 'from-[#0a7bd1] to-[#004f8b]'}`}>
+        <section key={rec.train.id} className="card overflow-hidden animate-fade-up" aria-labelledby="answer-title">
+          <div className={`px-4 sm:px-5 pt-4 pb-4 text-white bg-gradient-to-br ${lineStyle(rec.train.lineColor).hero}`}>
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs font-bold uppercase tracking-wider text-white/90">{tr('Take this train', 'இந்த ரயிலில் செல்லவும்')}</p>
-              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/15 ring-1 ring-white/30">
-                {rec.train.lineColor === 'green' ? tr('Green Line', 'பச்சை வழி') : tr('Blue Line', 'நீல வழி')}
+              <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${lineStyle(rec.train.lineColor).pill}`}>
+                {lineName(rec.train.lineColor, isTa)}
               </span>
             </div>
             <h1 id="answer-title" className="mt-1 text-lg font-extrabold leading-tight">
@@ -177,7 +178,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </li>
             <li className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 font-semibold flex items-center gap-1.5">
               <Repeat className="w-3.5 h-3.5" aria-hidden />
-              {rec.train.transferAt ? tr(`Change at ${stationShort(rec.train.transferAt)}`, `${stationShort(rec.train.transferAt)} இல் மாற்றம்`) : tr('No change', 'நேரடி ரயில்')}
+              {rec.train.transferIds.length ? tr(`Change at ${changeList(rec.train.transferIds)}`, `${changeList(rec.train.transferIds, 'ta')} இல் மாற்றம்`) : tr('No change', 'நேரடி ரயில்')}
             </li>
             <li className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 font-semibold flex items-center gap-1.5">
               <Armchair className="w-3.5 h-3.5" aria-hidden />{tr(`Coach ${coachAdvice(rec.train.coachLoads).index + 1}`, `பெட்டி ${coachAdvice(rec.train.coachLoads).index + 1}`)}
@@ -202,24 +203,24 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
       </div>
 
-      <div className="space-y-4 min-w-0">
+      <div className="space-y-4 min-w-0 stagger">
       {/* Other trains */}
       {others.length > 0 && (
         <section className="card p-2" aria-labelledby="other-trains">
           <h2 id="other-trains" className="px-3 pt-2 pb-1 text-sm font-extrabold text-slate-900">{tr('Other trains', 'மற்ற ரயில்கள்')}</h2>
-          <ul>
+          <ul key={others.map(t => t.id).join()} className="stagger">
             {others.map(t => (
               <li key={t.id}>
                 <button type="button" onClick={() => onOpenDetails(t)}
                   className="w-full min-h-14 px-3 py-2 rounded-2xl hover:bg-slate-50 flex items-center gap-3 text-left cursor-pointer">
-                  <span className={`self-stretch w-1 rounded-full ${t.lineColor === 'green' ? 'bg-emerald-600' : 'bg-[#0066B2]'}`} aria-hidden />
+                  <span className={`self-stretch w-1 rounded-full ${lineStyle(t.lineColor).bar}`} aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-slate-900 font-mono">
                       {formatClock(t.departMinute)} → {formatClock(t.arriveMinute)}
                       <span className="font-sans font-normal text-slate-600"> · {t.arriveMinute - t.departMinute} {tr('min', 'நிமி')}</span>
                     </span>
                     <span className="block text-xs text-slate-600 truncate">
-                      {t.routeNumber} · {t.transferAt ? tr(`change at ${stationShort(t.transferAt)}`, `${stationShort(t.transferAt)} இல் மாற்றம்`) : tr('direct', 'நேரடி')}
+                      {t.routeNumber} · {t.transferIds.length ? tr(`change at ${changeList(t.transferIds)}`, `${changeList(t.transferIds, 'ta')} இல் மாற்றம்`) : tr('direct', 'நேரடி')}
                       {(tagsById.get(t.id) ?? []).map(k => ` · ${isTa ? TAG[k].ta : TAG[k].en}`).join('')}
                     </span>
                   </span>

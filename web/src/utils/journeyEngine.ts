@@ -26,13 +26,39 @@ export interface PlannedTrain extends BusTransit {
   transfers: number;
   transferAt?: string;
   transferWaitMinutes?: number;
-  secondLeg?: { runNumber: string; towards: string; depart: number; arrive: number; loadPct: number; platforms: number[] };
+  /** Every change station, in order (Yellow Line trips to the Blue Line need two). */
+  transferIds: string[];
+  /** The train after the first change (same as laterLegs[0]). */
+  secondLeg?: LaterLeg;
+  /** Every train after the first, in order. */
+  laterLegs: LaterLeg[];
   /** Platform number(s) to board from (CMRL station pages); empty when unknown. */
   boardPlatforms: number[];
   stopsCount: number;
   stationIds: string[];
   tokenFare: number;
   cardFare: number;
+}
+
+export interface LaterLeg {
+  runNumber: string;
+  towards: string;
+  line: TrainRun['line'];
+  /** Station where this train is boarded. */
+  fromId: string;
+  depart: number;
+  arrive: number;
+  /** Minutes between arriving on the previous train and this one leaving (walk + wait). */
+  waitMinutes: number;
+  loadPct: number;
+  platforms: number[];
+}
+
+/** "Central", "Vadapalani and Central" */
+export function changeList(ids: string[], lang: Language = 'en'): string {
+  const names = ids.map(stationShort);
+  if (names.length < 2) return names.join('');
+  return `${names.slice(0, -1).join(', ')} ${lang === 'ta' ? 'மற்றும்' : 'and'} ${names[names.length - 1]}`;
 }
 
 export interface TripPlan {
@@ -47,7 +73,7 @@ const COACH_NAMES = ['Coach 1 (front, women only)', 'Coach 2', 'Coach 3', 'Coach
 const COACH_NAMES_TA = ['பெட்டி 1 (முன், பெண்கள் மட்டும்)', 'பெட்டி 2', 'பெட்டி 3', 'பெட்டி 4 (பின்)'];
 
 function lineType(run: TrainRun): MetroLineType {
-  return run.line === 'blue' ? 'Blue Line' : 'Green Line';
+  return run.line === 'blue' ? 'Blue Line' : run.line === 'yellow' ? 'Yellow Line' : 'Green Line';
 }
 
 /** Where the train is according to the timetable at `minute`. */
@@ -92,7 +118,7 @@ function trainFromJourney(j: Journey, now: number, dayIndex: number, destId: str
   const worst = Math.max(...legLoads.map(l => l.est.loadPct));
   const level = loadLabel(worst) as CrowdLevel;
   const advice = coachAdvice(est.coaches, lang);
-  const second = j.legs[1];
+  const later = j.legs.slice(1);
 
   const factors: BusTransit['factors'] = [
     {
@@ -110,17 +136,24 @@ function trainFromJourney(j: Journey, now: number, dayIndex: number, destId: str
       points: x.effectPct,
     })),
   ];
-  if (second) {
-    const l2 = legLoads[1].est.loadPct;
+  const ORDINAL = ['', 'Second', 'Third', 'Fourth'];
+  const ORDINAL_TA = ['', 'இரண்டாவது', 'மூன்றாவது', 'நான்காவது'];
+  later.forEach((leg, k) => {
+    const l2 = legLoads[k + 1].est.loadPct;
     factors.push({
-      label: isTa ? `${stationShort(second.fromId)} இல் மாற்றம்` : `Change at ${stationShort(second.fromId)}`,
+      label: isTa ? `${stationShort(leg.fromId)} இல் மாற்றம்` : `Change at ${stationShort(leg.fromId)}`,
       impact: l2 > est.loadPct ? 'negative' : 'neutral',
       detail: isTa
-        ? `${stationShort(second.run.terminusId)} நோக்கிய இரண்டாவது ரயில் ${second.run.runNumber}: ~${l2}% நெரிசல்`
-        : `Second train ${second.run.runNumber} towards ${stationShort(second.run.terminusId)} is estimated at ${l2}% load`,
+        ? `${stationShort(leg.run.terminusId)} நோக்கிய ${ORDINAL_TA[k + 1]} ரயில் ${leg.run.runNumber}: ~${l2}% நெரிசல்`
+        : `${ORDINAL[k + 1]} train ${leg.run.runNumber} towards ${stationShort(leg.run.terminusId)} is estimated at ${l2}% load`,
       points: l2 - est.loadPct,
     });
-  }
+  });
+  const laterLegs: LaterLeg[] = later.map((leg, k) => ({
+    runNumber: leg.run.runNumber, towards: stationShort(leg.run.terminusId), line: leg.run.line, fromId: leg.fromId,
+    depart: leg.depart, arrive: leg.arrive, waitMinutes: leg.depart - j.legs[k].arrive, loadPct: legLoads[k + 1].est.loadPct,
+    platforms: platformsFor(leg.fromId, leg.stationIds[1], leg.run.line).map(p => p.number),
+  }));
 
   return {
     id: j.key,
@@ -159,12 +192,10 @@ function trainFromJourney(j: Journey, now: number, dayIndex: number, destId: str
     platformLevel: f.level,
     transfers: j.transfers,
     transferAt: j.transferAt,
-    transferWaitMinutes: second ? second.depart - first.arrive : undefined,
-    secondLeg: second ? {
-      runNumber: second.run.runNumber, towards: stationShort(second.run.terminusId),
-      depart: second.depart, arrive: second.arrive, loadPct: legLoads[1].est.loadPct,
-      platforms: platformsFor(second.fromId, second.stationIds[1], second.run.line).map(p => p.number),
-    } : undefined,
+    transferWaitMinutes: laterLegs[0]?.waitMinutes,
+    transferIds: j.transferIds,
+    secondLeg: laterLegs[0],
+    laterLegs,
     boardPlatforms: platformsFor(first.fromId, first.stationIds[1], first.run.line).map(p => p.number),
     stopsCount: j.stopsCount,
     stationIds: j.stationIds,
@@ -219,7 +250,8 @@ export function planTrip(originId: string, destId: string, dayIndex: number, min
     const duration = train.arriveMinute - minute;
     const transferText = train.transfers === 0
       ? (isTa ? 'நேரடி ரயில், மாற்றம் இல்லை' : 'Direct train, no change')
-      : (isTa ? `${stationShort(train.transferAt!)} இல் 1 மாற்றம்` : `1 change at ${stationShort(train.transferAt!)}`);
+      : (isTa ? `${changeList(train.transferIds, lang)} இல் ${train.transfers} மாற்றம்`
+        : `${train.transfers} change${train.transfers > 1 ? 's' : ''} at ${changeList(train.transferIds)}`);
     return {
       type: types[0],
       types,
@@ -232,7 +264,7 @@ export function planTrip(originId: string, destId: string, dayIndex: number, min
       singaraFare: `₹${train.cardFare}`,
       stopsCount: train.stopsCount,
       transferCount: train.transfers,
-      transferStationName: train.transferAt ? stationName(train.transferAt) : undefined,
+      transferStationName: train.transferIds.length ? train.transferIds.map(stationName).join(isTa ? ', ' : ' and ') : undefined,
       transferInstruction: transferText,
       train,
       crowdLevel: train.crowdLevel,
@@ -250,7 +282,7 @@ export function departureBoard(stationId: string, dayIndex: number, minute: numb
   if (!isServiceOpen(minute)) return [];
   return departuresFrom(stationId, dayIndex, minute, horizon).slice(0, 8).map(c => {
     const j: Journey = {
-      key: c.run.key, depart: c.boardAt, arrive: c.arriveAt, transfers: 0,
+      key: c.run.key, depart: c.boardAt, arrive: c.arriveAt, transfers: 0, transferIds: [],
       legs: [{ run: c.run, fromId: stationId, toId: c.run.terminusId, depart: c.boardAt, arrive: c.arriveAt,
         stationIds: c.run.stops.slice(c.run.stops.indexOf(stationId)) }],
       stationIds: c.run.stops.slice(c.run.stops.indexOf(stationId)),

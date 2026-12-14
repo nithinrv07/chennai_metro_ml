@@ -8,7 +8,7 @@ import { LINES } from './network';
 export interface Platform {
   number: number;
   towards: string;
-  line: 'blue' | 'green';
+  line: 'blue' | 'green' | 'yellow';
 }
 
 const RAW = data as unknown as { source: string; retrieved: string; stations: Record<string, [number, string, Platform['line']][]> };
@@ -26,6 +26,9 @@ const TERMINUS_PATTERNS: [RegExp, string][] = [
   [/wimco/i, 'stop-wimco-nagar-depot'],
   [/thomas/i, 'stop-st-thomas-mount'],
   [/central|ramachandran/i, 'stop-central'],
+  [/poonamallee/i, 'stop-poonamallee-bypass'],
+  // Yellow Line platforms are signed for Light House; trains turn back at Vadapalani for now
+  [/light ?house|vadapalani/i, 'stop-vadapalani'],
 ];
 
 export function platformTermini(towards: string): string[] {
@@ -42,6 +45,8 @@ export function platformLabel(towards: string): string {
     'stop-wimco-nagar-depot': 'Wimco Nagar Depot',
     'stop-st-thomas-mount': 'St. Thomas Mount',
     'stop-central': 'Central',
+    'stop-poonamallee-bypass': 'Poonamallee Bypass',
+    'stop-vadapalani': 'Vadapalani',
   };
   const ids = [...new Set(platformTermini(towards))];
   return ids.length ? ids.map(id => names[id]).join(' / ') : towards;

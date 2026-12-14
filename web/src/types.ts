@@ -4,14 +4,14 @@ export type PriorityPreference = 'highest_probability' | 'fastest_travel' | 'gua
 
 export type CrowdLevel = 'Low' | 'Moderate' | 'High' | 'Very High' | 'Overflowing';
 
-export type MetroLineType = 'Blue Line' | 'Green Line';
+export type MetroLineType = 'Blue Line' | 'Green Line' | 'Yellow Line';
 
 export interface BusTransit {
   id: string;
   routeNumber: string; // timetable run number, e.g. 'BL-147'
   name: string; // e.g. 'Blue Line • Airport Express'
   lineType?: MetroLineType;
-  lineColor?: 'blue' | 'green';
+  lineColor?: 'blue' | 'green' | 'yellow';
   destination: string;
   currentLocation: string;
   nextStop: string;
@@ -56,7 +56,7 @@ export interface RouteStop {
   name: string;
   short: string;
   tamilName?: string;
-  lines: ('blue' | 'green')[];
+  lines: ('blue' | 'green' | 'yellow')[];
   interchange: boolean;
   kind: 'residential' | 'cbd' | 'hub' | 'leisure';
 }

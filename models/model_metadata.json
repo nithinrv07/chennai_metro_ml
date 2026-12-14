@@ -1,6 +1,6 @@
 {
   "model_type": "CalibratedClassifierCV(RandomForestClassifier(n_estimators=60), sigmoid, cv=3)",
-  "trained_at": "2026-12-02T04:54:00",
+  "trained_at": "2026-12-14T09:05:12",
   "dataset": "Synthetic CMRL-pattern dataset (see generate_training_data.py) + commuter feedback",
   "features": [
     "Station_Id",
@@ -15,26 +15,26 @@
   "validation_type": "Time-aware split: train on earlier dates, test on the final 20% of dates",
   "train_window": "2026-08-03 to 2026-09-15",
   "test_window": "2026-09-16 to 2026-09-27",
-  "total_training_samples": 64944,
-  "total_testing_samples": 17712,
+  "total_training_samples": 80784,
+  "total_testing_samples": 22032,
   "feedback_samples_used": 0,
-  "accuracy_score": 0.9221,
-  "macro_f1_score": 0.8555,
-  "weighted_f1_score": 0.9225,
-  "log_loss": 0.2032,
-  "baseline_accuracy": 0.755,
-  "baseline_macro_f1": 0.2868,
-  "peak_rule_accuracy": 0.8129,
-  "peak_rule_macro_f1": 0.6187,
+  "accuracy_score": 0.9315,
+  "macro_f1_score": 0.8566,
+  "weighted_f1_score": 0.9333,
+  "log_loss": 0.1852,
+  "baseline_accuracy": 0.7935,
+  "baseline_macro_f1": 0.295,
+  "peak_rule_accuracy": 0.8449,
+  "peak_rule_macro_f1": 0.6669,
   "classes": [
     "High",
     "Low",
     "Moderate"
   ],
   "load_pct_by_class": {
-    "Low": 19.6,
-    "Moderate": 51.9,
-    "High": 86.9
+    "Low": 18.8,
+    "Moderate": 51.8,
+    "High": 87.0
   },
   "supported_stations": [
     "stop-ag-dms",
@@ -51,9 +51,13 @@
     "stop-govt-estate",
     "stop-guindy",
     "stop-high-court",
+    "stop-iyyapanthangal",
     "stop-kaladipet",
+    "stop-karayanchavadi",
+    "stop-kattupakkam",
     "stop-kilpauk",
     "stop-koyambedu",
+    "stop-kumananchavadi",
     "stop-lic",
     "stop-little-mount",
     "stop-mannadi",
@@ -63,11 +67,17 @@
     "stop-nehru-park",
     "stop-new-washermanpet",
     "stop-pachaiyappas",
+    "stop-poonamallee-bus-stand",
+    "stop-poonamallee-bypass",
+    "stop-poonamallee-gh",
+    "stop-porur-bypass",
+    "stop-porur-junction",
     "stop-saidapet",
     "stop-shenoy-nagar",
     "stop-sir-theagaraya",
     "stop-st-thomas-mount",
     "stop-teynampet",
+    "stop-thelliyaragaram",
     "stop-thirumangalam",
     "stop-thousand-lights",
     "stop-tiruvottriyur",
@@ -79,5 +89,5 @@
     "stop-wimco-nagar",
     "stop-wimco-nagar-depot"
   ],
-  "unique_stations_count": 41
+  "unique_stations_count": 51
 }

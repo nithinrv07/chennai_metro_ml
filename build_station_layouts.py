@@ -68,6 +68,17 @@ SLUGS = {
     "stop-ashok-nagar": ["ashok-nagar"],
     "stop-ekkattuthangal": ["ekkattuthangal"],
     "stop-st-thomas-mount": ["st-thomas-mount-metro"],
+    # Yellow Line (Corridor 4)
+    "stop-porur-junction": ["porur-junction-metro-station"],
+    "stop-porur-bypass": ["porur-bypass-metro-station"],
+    "stop-thelliyaragaram": ["thelliyaragaram-metro-station"],
+    "stop-iyyapanthangal": ["iyyapanthangal-metro-station"],
+    "stop-kattupakkam": ["kattupakkam"],
+    "stop-kumananchavadi": ["kumananchavadi"],
+    "stop-karayanchavadi": ["karayanchavadi-metro-station"],
+    "stop-poonamallee-gh": ["poonamallee-government-hospital"],
+    "stop-poonamallee-bus-stand": ["poonamallee-bus-stand-metro-station"],
+    "stop-poonamallee-bypass": ["poonamallee-bypass-metro-station"],
 }
 
 ACCESS_ICONS = {"wheel-chair": "wheelchair", "lift": "lift", "escalator": "escalator", "staircase": "stairs", "parking": "parking"}
@@ -145,12 +156,17 @@ def main():
         for slug in slugs:
             part = parse(fetch(slug, refresh))
             # Interchange pages list every platform of both lines. Blue serves Wimco Nagar Depot and
-            # (alone) the Airport; Green serves St. Thomas Mount and, at Alandur, Central.
+            # (alone) the Airport; Green serves St. Thomas Mount and, at Alandur, Central; Yellow
+            # serves Poonamallee and Light House (its trains now turn back at Vadapalani).
             lines = stations[sid]["lines"]
             for pl in part["platforms"]:
                 t = pl["towards"].lower()
                 if len(lines) == 1:
                     pl["line"] = lines[0]
+                elif "poonamallee" in t or "light house" in t or "lighthouse" in t:
+                    pl["line"] = "yellow"
+                elif "blue" not in lines:
+                    pl["line"] = "green"
                 elif "wimco" in t:
                     pl["line"] = "blue"
                 elif "thomas" in t or ("central" in t or "ramachandran" in t):
@@ -168,7 +184,9 @@ def main():
         layouts[sid] = merged
         print(f"{stations[sid]['short']:<24} gates {len(merged['gates']):>2}  platforms {len(merged['platforms'])}  lifts/escalators {len(merged['liftsAndEscalators'])}")
 
-    meta = {"source": "Chennai Metro Rail Limited station information pages", "retrieved": date.today().isoformat()}
+    # Pages are cached; report when the oldest one was downloaded, not when this script ran.
+    oldest = min(os.path.getmtime(os.path.join(CACHE, f"{slug}.html")) for slugs in SLUGS.values() for slug in slugs)
+    meta = {"source": "Chennai Metro Rail Limited station information pages", "retrieved": date.fromtimestamp(oldest).isoformat()}
     platforms = {sid: [[p["number"], p["towards"], p["line"]] for p in v["platforms"]] for sid, v in layouts.items()}
     details = {sid: {k: v[k] for k in ("gates", "liftsAndEscalators", "sources")} for sid, v in layouts.items()}
     for path, stations_out in ((OUT, details), (OUT_PLATFORMS, platforms)):

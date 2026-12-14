@@ -4,6 +4,7 @@ import { Language, RouteStop } from '../types';
 import { ALL_METRO_STATIONS, POPULAR_DESTINATIONS, stopById } from '../data/transitData';
 import { forecast } from '../utils/crowdModel';
 import { stationShort } from '../utils/network';
+import { lineStyle } from '../utils/lineStyle';
 import { useClock } from '../clock';
 import { crowdDotClass } from './HomeDashboard';
 
@@ -16,7 +17,7 @@ interface StationSelectModalProps {
   onClose: () => void;
 }
 
-type LineFilter = 'all' | 'blue' | 'green' | 'interchange';
+type LineFilter = 'all' | 'blue' | 'green' | 'yellow' | 'interchange';
 
 export const StationSelectModal: React.FC<StationSelectModalProps> = ({ mode, selectedId, language = 'en', onSelectStation, onClose }) => {
   const clock = useClock();
@@ -35,7 +36,7 @@ export const StationSelectModal: React.FC<StationSelectModalProps> = ({ mode, se
   const stations = useMemo(() => ALL_METRO_STATIONS.filter(s => {
     if (q && !`${s.name} ${s.short} ${s.tamilName ?? ''}`.toLowerCase().includes(q)) return false;
     if (filter === 'interchange') return s.interchange;
-    if (filter === 'blue' || filter === 'green') return s.lines.includes(filter);
+    if (filter === 'blue' || filter === 'green' || filter === 'yellow') return s.lines.includes(filter);
     return true;
   }).map(s => ({ s, f: forecast(s.id, clock.dayIndex, clock.minute) })), [q, filter, clock.dayIndex, clock.minute, clock.modelVersion]);
 
@@ -43,7 +44,7 @@ export const StationSelectModal: React.FC<StationSelectModalProps> = ({ mode, se
     ? POPULAR_DESTINATIONS.filter(d => !q || `${d.label} ${d.category}`.toLowerCase().includes(q))
     : [];
 
-  const filters: [LineFilter, string][] = [['all', tr('All', 'அனைத்தும்')], ['blue', tr('Blue Line', 'நீலம்')], ['green', tr('Green Line', 'பச்சை')], ['interchange', tr('Interchanges', 'சந்திப்புகள்')]];
+  const filters: [LineFilter, string][] = [['all', tr('All', 'அனைத்தும்')], ['blue', tr('Blue Line', 'நீலம்')], ['green', tr('Green Line', 'பச்சை')], ['yellow', tr('Yellow Line', 'மஞ்சள்')], ['interchange', tr('Interchanges', 'சந்திப்புகள்')]];
   const title = mode === 'from' ? tr('Where are you starting?', 'எங்கிருந்து புறப்படுகிறீர்கள்?') : tr('Where are you going?', 'எங்கே செல்கிறீர்கள்?');
 
   return (
@@ -102,7 +103,7 @@ export const StationSelectModal: React.FC<StationSelectModalProps> = ({ mode, se
                     <span className="min-w-0">
                       <span className="block text-sm font-bold text-slate-900 truncate">{s.short}</span>
                       <span className="block text-xs text-slate-600 truncate">
-                        {s.tamilName ? `${s.tamilName} · ` : ''}{s.lines.map(l => (l === 'blue' ? tr('Blue', 'நீலம்') : tr('Green', 'பச்சை'))).join(' + ')}{s.interchange ? tr(' · interchange', ' · சந்திப்பு') : ''}
+                        {s.tamilName ? `${s.tamilName} · ` : ''}{s.lines.map(l => tr(lineStyle(l).shortEn, lineStyle(l).shortTa)).join(' + ')}{s.interchange ? tr(' · interchange', ' · சந்திப்பு') : ''}
                       </span>
                     </span>
                     <span className="flex items-center gap-2 shrink-0 text-xs text-slate-700">

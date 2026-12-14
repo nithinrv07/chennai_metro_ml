@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
+import { useScrollReveal } from './utils/useScrollReveal';
 import { Navbar } from './components/Navbar';
 import type { GuideMode } from './components/StationGuide';
 import { BottomNav, NavTab } from './components/BottomNav';
@@ -43,6 +44,30 @@ const ViewLoader: React.FC<{ label: string }> = ({ label }) => (
   </div>
 );
 
+/** Bottom sheet shown while a lazily loaded dialog (station guide, train details) downloads. */
+const SheetLoader: React.FC<{ label: string }> = ({ label }) => (
+  <div className="fixed inset-0 z-[60] bg-black/30 flex items-end sm:items-center justify-center sm:p-4" role="status" aria-label={label}>
+    <div className="animate-sheet-in bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-4">
+      <div className="flex items-center gap-3">
+        <span className="relative w-10 h-10 shrink-0" aria-hidden>
+          <span className="absolute inset-0 rounded-full border-4 border-slate-100" />
+          <span className="absolute inset-0 rounded-full border-4 border-transparent border-t-[#0066B2] border-r-emerald-600 border-b-[#F2B705] animate-spin-slow" />
+        </span>
+        <div className="flex-1 space-y-2">
+          <div className="skeleton h-3 w-1/3 rounded" />
+          <div className="skeleton h-5 w-2/3 rounded-lg" />
+        </div>
+      </div>
+      <div className="skeleton h-24 w-full rounded-2xl" />
+      <div className="grid grid-cols-2 gap-2">
+        <div className="skeleton h-16 rounded-2xl" />
+        <div className="skeleton h-16 rounded-2xl" />
+      </div>
+      <span className="sr-only">{label}…</span>
+    </div>
+  </div>
+);
+
 const STORAGE_KEY = 'cmrl-ai:v2';
 
 interface Saved { originId?: string; destinationId?: string; profile?: UserProfile; language?: Language }
@@ -58,6 +83,8 @@ function loadSaved(): Saved {
 export default function App() {
   const saved = useMemo(loadSaved, []);
   const [activeTab, setActiveTab] = useState<NavTab>('plan');
+  const mainRef = useRef<HTMLElement>(null);
+  useScrollReveal(mainRef, activeTab);
   const [language, setLanguage] = useState<Language>(saved.language ?? 'en');
   const [currentStop, setCurrentStop] = useState<RouteStop>(
     stopById(saved.originId ?? '') ?? stopById('stop-guindy') ?? ALL_METRO_STATIONS[0]);
@@ -182,7 +209,7 @@ export default function App() {
         onChangeTab={setActiveTab}
       />
 
-      <main className="flex-1 px-3 sm:px-6 py-4 w-full">
+      <main ref={mainRef} className="flex-1 px-3 sm:px-6 py-4 w-full">
         {activeTab === 'plan' && (
           <div key="plan" className="animate-fade-up">
             <HomeDashboard
@@ -239,7 +266,7 @@ export default function App() {
       <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} language={language} />
 
       {detailTrain && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<SheetLoader label="Loading train details" />}>
           <TrainDetailSheet
             plan={tripPlan}
             train={detailTrain}
@@ -253,7 +280,7 @@ export default function App() {
       )}
 
       {guide && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<SheetLoader label="Loading the station guide" />}>
           <StationGuide stationId={guide.stationId} mode={guide.mode} highlightPlatforms={guide.platforms} atMinute={guide.atMinute}
             language={language} onClose={() => setGuide(null)} />
         </Suspense>
